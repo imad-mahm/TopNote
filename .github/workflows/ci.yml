@@ -2,7 +2,7 @@
 name: CI
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!ci-setup"] # TEMP: ci-setup runs them through the release dry run
     tags-ignore: ["v*"] # the release workflow runs these itself
   pull_request:
   workflow_call:

@@ -29,6 +29,7 @@ pub struct TrayState {
     saver_displays: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
+#[cfg(windows)]
 const SAVER_DELAYS: [u64; 5] = [60, 120, 300, 600, 900];
 
 /// Keep the tray's screensaver check marks in step with the settings.
