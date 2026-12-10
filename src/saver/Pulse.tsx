@@ -6,15 +6,8 @@ import { BANDS, ease, newStats, toTargets } from "./spectrum";
 import { mutedShade } from "../lib/color";
 
 
-/**
- * The wave shape's layers, back to front: band range [lo, hi], hue shift, lightness, slow turn (rad/s).
- * All three ease alike and are scaled to their own recent peak, so none dominates a song.
- */
-const WAVES = [
-  { name: "bass", lo: 0, hi: 11, hue: -10, light: 26, spin: 0.04 },
-  { name: "mids", lo: 12, hi: 29, hue: 0, light: 34, spin: -0.06 },
-  { name: "highs", lo: 30, hi: 47, hue: 10, light: 42, spin: 0.08 },
-];
+/** The wave shape: one matte layer over the whole spectrum (bass at the top), turning slowly (rad/s). */
+const WAVES = [{ name: "all", lo: 0, hi: 47, hue: 0, light: 34, spin: 0.04 }];
 
 
 /** Round cover with music bars around it, a faint halo in the song's colour, and the current lyric below. */
@@ -68,8 +61,7 @@ export function Pulse({ art, lines, showLyrics, shape, on: visible }: { art?: st
       const at = (k: number) => -Math.PI / 2 + ((k + 0.5) / n) * Math.PI * 2;
       const bandOf = (k: number) => (k < BANDS ? k : n - 1 - k);
       if (shape === "wave") {
-        // three matte layers, one per range (bass at the back, highs in front), in muted shades of the
-        // song's colour; no outlines or glow. Each is scaled to its own recent peak so all move alike.
+        // one matte wave in a muted shade of the song's colour, no outline or glow, scaled to its recent peak
         const t = performance.now() / 1000;
         WAVES.forEach((wv, wi) => {
           const vals = waves[wi];

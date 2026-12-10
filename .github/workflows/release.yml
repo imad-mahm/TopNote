@@ -5,7 +5,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [ci-setup] # TEMP: dry run of build + acceptance (publish and version check need a tag)
+  workflow_dispatch: # dry run from the Actions tab: tests, builds and acceptance, no version check or publish
 
 permissions:
   contents: write
