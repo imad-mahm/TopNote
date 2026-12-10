@@ -92,11 +92,11 @@ fn open_windows(app: &AppHandle, auto: bool) {
         let _ = w.set_focus();
     }
     log::info!("screensaver: open ({})", if auto { "idle" } else { "manual" });
+    // always captured: the Pulse view's bars need the spectrum even with the beat-synced glow off
     let s = st.settings();
-    if s.saver_glow && s.saver_beat_sync {
-        let app = app.clone();
-        std::thread::Builder::new().name("beat".into()).spawn(move || beat::run(app)).ok();
-    }
+    let beats = s.saver_glow && s.saver_beat_sync;
+    let app = app.clone();
+    std::thread::Builder::new().name("beat".into()).spawn(move || beat::run(app, beats)).ok();
 }
 
 pub fn close(app: &AppHandle, lock: bool) {
@@ -119,10 +119,20 @@ pub fn close(app: &AppHandle, lock: bool) {
     }
 }
 
-/// Esc, a key or the exit button. A screensaver that opened by itself then locks Windows.
+/// Esc, a key or the exit button: locks Windows per `saver_lock`.
 pub fn exit_by_user(app: &AppHandle) {
     let shown_for = OPENED_AT.lock().unwrap().map(|t| t.elapsed()).unwrap_or_default();
-    close(app, AUTO.load(Ordering::SeqCst) && shown_for > LOCK_GRACE);
+    let mode = app.state::<Arc<AppState>>().settings().saver_lock;
+    close(app, locks(&mode, AUTO.load(Ordering::SeqCst), shown_for > LOCK_GRACE));
+}
+
+/// `saver_lock`: "always", "never", or "auto" = only a screensaver that opened by itself, after the grace.
+fn locks(mode: &str, auto: bool, past_grace: bool) -> bool {
+    match mode {
+        "always" => true,
+        "never" => false,
+        _ => auto && past_grace,
+    }
 }
 
 /// WS_EX_TOOLWINDOW keeps the screensaver out of Alt+Tab (skip_taskbar only hides the taskbar button).
@@ -235,7 +245,7 @@ pub fn spawn(app: AppHandle, st: Arc<AppState>) {
                     if !present {
                         close(&app, false); // Win+L: don't greet the user with it again after signing in
                     } else if !on && quiet_since.elapsed() > PAUSED_GRACE {
-                        close(&app, AUTO.load(Ordering::SeqCst));
+                        close(&app, locks(&s.saver_lock, AUTO.load(Ordering::SeqCst), true));
                     }
                 } else if s.saver_auto && on && may_open && idle_for() >= Duration::from_secs(s.saver_delay_secs.max(15)) {
                     open(&app, true);
@@ -252,13 +262,13 @@ mod beat {
     use windows::Win32::Media::Audio::*;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
 
-    pub fn run(app: AppHandle) {
-        if let Err(e) = capture(&app) {
+    pub fn run(app: AppHandle, beats: bool) {
+        if let Err(e) = capture(&app, beats) {
             log::info!("screensaver: beat capture unavailable ({e}), breathing instead");
         }
     }
 
-    fn capture(app: &AppHandle) -> windows::core::Result<()> {
+    fn capture(app: &AppHandle, beats: bool) -> windows::core::Result<()> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -276,6 +286,9 @@ mod beat {
             let a = 1.0 - (-2.0 * std::f32::consts::PI * 150.0 / rate).exp(); // ~150 Hz low-pass
             let (mut lp, mut avg, mut out, mut sent) = (0f32, 1e-4f32, 0f32, -1f32);
             let mut running = false;
+            let mut ring = vec![0f32; FFT_N];
+            let mut pos = 0usize;
+            let mut bands = Bands::new(rate);
             while is_open() {
                 std::thread::sleep(Duration::from_millis(33));
                 if !playing(&st) {
@@ -284,6 +297,7 @@ mod beat {
                         let _ = client.Reset();
                         running = false;
                         let _ = app.emit("saver://beat", 0.0f32);
+                        let _ = app.emit("saver://spectrum", vec![0u8; BANDS]);
                         sent = 0.0;
                     }
                     continue;
@@ -300,6 +314,8 @@ mod beat {
                         let s = std::slice::from_raw_parts(data as *const f32, frames as usize * ch);
                         for f in s.chunks_exact(ch) {
                             let x = f.iter().sum::<f32>() / ch as f32;
+                            ring[pos] = x;
+                            pos = (pos + 1) % FFT_N;
                             lp += a * (x - lp);
                             sum += lp * lp;
                         }
@@ -311,7 +327,10 @@ mod beat {
                 avg = avg * 0.97 + e * 0.03;
                 let hit = level(e, avg);
                 out = hit.max(out * 0.86);
-                if (out - sent).abs() > 0.02 {
+                if n > 0 {
+                    let _ = app.emit("saver://spectrum", bands.compute(&ring, pos));
+                }
+                if beats && (out - sent).abs() > 0.02 {
                     let _ = app.emit("saver://beat", out);
                     sent = out;
                 }
@@ -319,6 +338,88 @@ mod beat {
             let _ = client.Stop();
         }
         Ok(())
+    }
+
+    pub(super) const FFT_N: usize = 2048;
+    pub(super) const BANDS: usize = 48;
+
+    /// Log-spaced bands (40 Hz – 16 kHz) of the last FFT_N samples, 0–255, for the Pulse view's bars.
+    pub(super) struct Bands {
+        window: Vec<f32>,
+        /// [first, last) FFT bin of each band
+        edges: Vec<(usize, usize)>,
+        bin_hz: f32,
+    }
+
+    impl Bands {
+        pub fn new(rate: f32) -> Self {
+            let bin_hz = rate / FFT_N as f32;
+            let (lo, hi) = (40f32, 16_000f32.min(rate / 2.0 - bin_hz));
+            let edges = (0..BANDS)
+                .map(|i| {
+                    let f = |k: f32| lo * (hi / lo).powf(k / BANDS as f32);
+                    let a = (f(i as f32) / bin_hz).floor() as usize;
+                    let b = ((f(i as f32 + 1.0) / bin_hz).ceil() as usize).max(a + 1);
+                    (a.max(1), b.max(a.max(1) + 1))
+                })
+                .collect();
+            let window = (0..FFT_N)
+                .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / FFT_N as f32).cos())
+                .collect();
+            Self { window, edges, bin_hz }
+        }
+
+        /// `ring` is a circular buffer whose oldest sample is at `start`.
+        pub fn compute(&mut self, ring: &[f32], start: usize) -> Vec<u8> {
+            let mut re: Vec<f32> = (0..FFT_N).map(|i| ring[(start + i) % FFT_N] * self.window[i]).collect();
+            let mut im = vec![0f32; FFT_N];
+            fft(&mut re, &mut im);
+            let norm = 4.0 / FFT_N as f32; // a full-scale sine reads ~1.0 through a Hann window
+            self.edges
+                .iter()
+                .map(|&(a, b)| {
+                    let m = (a..b).map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt()).fold(0f32, f32::max) * norm;
+                    // +3 dB per octave above 1 kHz (and less below): music's highs are quieter than its bass
+                    let hz = (a + b) as f32 * 0.5 * self.bin_hz;
+                    let db = 20.0 * m.max(1e-9).log10() + 3.0 * (hz / 1000.0).log2();
+                    (((db + 60.0) / 54.0).clamp(0.0, 1.0) * 255.0) as u8
+                })
+                .collect()
+        }
+    }
+
+    /// In-place iterative radix-2 FFT; the length must be a power of two.
+    pub(super) fn fft(re: &mut [f32], im: &mut [f32]) {
+        let n = re.len();
+        let mut j = 0;
+        for i in 1..n {
+            let mut bit = n >> 1;
+            while j & bit != 0 {
+                j ^= bit;
+                bit >>= 1;
+            }
+            j |= bit;
+            if i < j {
+                re.swap(i, j);
+                im.swap(i, j);
+            }
+        }
+        let mut len = 2;
+        while len <= n {
+            let ang = -2.0 * std::f32::consts::PI / len as f32;
+            for s in (0..n).step_by(len) {
+                for k in 0..len / 2 {
+                    let (wr, wi) = ((ang * k as f32).cos(), (ang * k as f32).sin());
+                    let (a, b) = (s + k, s + k + len / 2);
+                    let (tr, ti) = (re[b] * wr - im[b] * wi, re[b] * wi + im[b] * wr);
+                    re[b] = re[a] - tr;
+                    im[b] = im[a] - ti;
+                    re[a] += tr;
+                    im[a] += ti;
+                }
+            }
+            len <<= 1;
+        }
     }
 
     /// Onset strength: how far this block's bass energy rises above the recent average.
@@ -336,6 +437,23 @@ mod beat {
             assert_eq!(super::level(0.01, 0.01), 0.0);
             assert!(super::level(0.03, 0.01) > 0.6);
             assert_eq!(super::level(1.0, 0.0), 0.0);
+        }
+
+        #[test]
+        fn sine_lands_in_its_band() {
+            use super::*;
+            let rate = 48_000.0;
+            let mut b = Bands::new(rate);
+            let hz = 1000.0;
+            let ring: Vec<f32> = (0..FFT_N).map(|i| 0.5 * (2.0 * std::f32::consts::PI * hz * i as f32 / rate).sin()).collect();
+            let out = b.compute(&ring, 0);
+            let peak = (0..BANDS).max_by_key(|&i| out[i]).unwrap();
+            let (lo, hi) = b.edges[peak];
+            // bands share their edge bins, so a sine may peak in the neighbour by one bin
+            assert!(((lo - 1) as f32 * b.bin_hz..=(hi + 1) as f32 * b.bin_hz).contains(&hz), "peak band {peak}");
+            assert!(out[peak] > 200, "loud sine is near the top: {}", out[peak]);
+            assert!(out[0] < 60 && out[BANDS - 1] < 60, "far bands stay low");
+            assert_eq!(Bands::new(rate).compute(&vec![0.0; FFT_N], 0), vec![0u8; BANDS]);
         }
     }
 }

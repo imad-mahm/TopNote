@@ -85,10 +85,12 @@ export type Settings = {
   saverAuto: boolean;
   saverDelaySecs: number;
   saverControlsSecs: number;
-  saverDefaultView: "last" | "lyrics" | "album";
-  saverView: "lyrics" | "album";
+  saverDefaultView: "last" | "lyrics" | "album" | "pulse";
+  saverView: "lyrics" | "album" | "pulse";
   saverStyle: "constellation";
   saverTextScale: number;
+  saverPulseLyrics: boolean;
+  saverLock: "auto" | "always" | "never";
   saverGlow: boolean;
   saverGlowThickness: number;
   saverGlowSpread: number;

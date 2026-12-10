@@ -8,8 +8,14 @@ import { Close, Next, Pause, Play, Prev, Repeat, Shuffle } from "../components/I
 import { lineWords, wordAt } from "./words";
 import { LYRIC_STYLES } from "./styles";
 import { Constellation } from "./Constellation";
+import { Pulse } from "./Pulse";
 
-type View = "lyrics" | "album";
+type View = "lyrics" | "album" | "pulse";
+const VIEWS: { id: View; label: string }[] = [
+  { id: "lyrics", label: "Lyrics" },
+  { id: "album", label: "Album" },
+  { id: "pulse", label: "Pulse" },
+];
 
 /** True for `ms` after the last input. Starts idle: the screensaver opens because nobody is there. */
 function useActive(ms: number) {
@@ -147,8 +153,14 @@ export function Saver() {
 
   const l = lyrics.state === "ready" && lyrics.trackId === p?.trackId ? lyrics.result.lyrics : null;
   const synced = !!l && l.sync !== "none" && !l.instrumental && l.lines.length > 0;
-  // paused or no synced lyrics: the album view
-  const shown: View = synced && p?.isPlaying ? view : "album";
+  // the lyrics view needs synced lyrics and music playing; otherwise it shows the album
+  const lyricsOk = synced && !!p?.isPlaying;
+  const shown: View = view === "lyrics" && !lyricsOk ? "album" : view;
+  const pick = (v: View) => {
+    if (v === "lyrics" && !synced) return;
+    setView(v);
+    updateSettings({ saverView: v });
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -166,13 +178,17 @@ export function Saver() {
 
   const toggle = (e: React.MouseEvent) => {
     if ((e.target as Element).closest("button")) return;
-    const next: View = shown === "lyrics" ? "album" : "lyrics";
-    if (next === "lyrics" && !synced) return;
-    setView(next);
-    updateSettings({ saverView: next });
+    // click anywhere: the next view, skipping lyrics when there are none
+    const order = VIEWS.map((v) => v.id).filter((v) => v !== "lyrics" || synced);
+    pick(order[(order.indexOf(shown) + 1) % order.length]);
   };
 
-  const glow = s.saverGlowColor ? [s.saverGlowColor, s.saverGlowColor] : pal?.glow ?? ["hsl(0 0% 62%)", "hsl(0 0% 40%)"];
+  // the song's own colour: Spotify's lyrics colour (what Spotify paints behind its lyrics), else the artwork's
+  const songBg = lyrics.state === "ready" && lyrics.trackId === p?.trackId ? lyrics.result.lyrics?.colors?.background : null;
+  // lifted to at least mid lightness: Spotify's colours are dark-ish and would vanish on black
+  const song = songBg ? `hsl(from ${songBg} h s max(l, 50))` : pal?.glow[0] ?? "hsl(0 0% 62%)";
+  const one = s.saverGlowColor || song;
+  const glow = [one, one];
   const style = {
     "--g1": glow[0],
     "--g2": glow[1],
@@ -190,6 +206,9 @@ export function Saver() {
           <Lyrics lines={l!.lines} accent={glow[0]} scale={s.saverTextScale} style={s.saverStyle} />
         </div>
       )}
+      <div className={`sv-view ${shown === "pulse" ? "show" : ""}`}>
+        <Pulse art={p?.artUrl} lines={synced ? l!.lines : null} showLyrics={s.saverPulseLyrics} on={shown === "pulse"} />
+      </div>
       <div className={`sv-view sv-album ${shown === "album" ? "show" : ""}`}>
         {p?.artUrl && <img className="sv-bleed" src={p.artUrl} crossOrigin="anonymous" alt="" />}
         {p?.artUrl ? <img className="sv-cover" src={p.artUrl} crossOrigin="anonymous" alt="" /> : <div className="sv-cover" />}
@@ -197,20 +216,37 @@ export function Saver() {
           <div className="sv-title">{p?.title || "Nothing playing"}</div>
           <div className="sv-artist">{p?.artists.join(", ")}</div>
           {p && <Transport p={p} />}
-          <button className="sv-pill" disabled={!synced} onClick={() => synced && (setView("lyrics"), updateSettings({ saverView: "lyrics" }))}>
-            {synced ? "Lyrics" : l || lyrics.state !== "loading" ? "No synced lyrics" : "Lyrics…"}
-          </button>
         </div>
       </div>
       <div className="sv-bar sv-fade">
-        {shown === "lyrics" && p && <Transport p={p} />}
+        {shown === "pulse" && p && (
+          <div className="sv-now">
+            <span className="sv-title">{p.title}</span> <span className="sv-artist">{p.artists.join(", ")}</span>
+          </div>
+        )}
+        {shown !== "album" && p && <Transport p={p} />}
+        <div className="sv-views" role="tablist">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              role="tab"
+              aria-selected={shown === v.id}
+              className={shown === v.id ? "on" : ""}
+              disabled={v.id === "lyrics" && !synced}
+              title={v.id === "lyrics" && !synced ? (lyrics.state === "loading" ? "Loading lyrics…" : "No synced lyrics for this song") : undefined}
+              onClick={() => pick(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
         <div className="sv-row">
           <button className="sv-btn small" title="Lyrics earlier" onClick={() => nudgeTrackOffset(-100)}>−</button>
           <span className="sv-offset" title="Timing for this song">{trackOffset ? `${trackOffset > 0 ? "+" : ""}${(trackOffset / 1000).toFixed(1)}s` : "Timing"}</span>
           <button className="sv-btn small" title="Lyrics later" onClick={() => nudgeTrackOffset(100)}>+</button>
           <button className="sv-btn small" title="Exit (Esc)" onClick={() => api.saverExit()}><Close /></button>
         </div>
-        <div className="sv-hint">Click to switch view · Space play/pause · ← → skip · Esc exit</div>
+        <div className="sv-hint">Click anywhere to switch view · Space play/pause · ← → skip · Esc exit</div>
       </div>
     </div>
   );

@@ -359,13 +359,20 @@ function ScreensaverTab({ s }: { s: S }) {
   const num = (k: keyof S, v: string) => updateSettings({ [k]: +v } as Partial<S>);
   return (
     <>
-      <Field label="Auto screensaver while music plays" hint="Opens after the idle delay while Spotify plays, and keeps Windows' own screen timeout, screensaver and lock away until the music stops. Exiting a screensaver that opened by itself locks Windows.">
+      <Field label="Auto screensaver while music plays" hint="Opens after the idle delay while Spotify plays, and keeps Windows' own screen timeout, screensaver and lock away until the music stops.">
         <input type="checkbox" checked={s.saverAuto} onChange={(e) => updateSettings({ saverAuto: e.target.checked })} />
         <button className="pill" onClick={() => api.saverOpen()}>Start now</button>
       </Field>
       {limit != null && (
         <p className="bad">This PC has a Group Policy inactivity limit ({Math.round(limit / 60)} min). Windows will lock after it even while music plays.</p>
       )}
+      <Field label="Lock Windows on exit" hint="When you leave the screensaver (Esc, any key or ×), or when it closes because the music stopped.">
+        <select value={s.saverLock} onChange={(e) => updateSettings({ saverLock: e.target.value as S["saverLock"] })}>
+          <option value="auto">Only when it opened by itself</option>
+          <option value="always">Always</option>
+          <option value="never">Never</option>
+        </select>
+      </Field>
       <Field label={`Idle delay: ${Math.round(s.saverDelaySecs / 60 * 10) / 10} min`}>
         <input type="range" min={30} max={1800} step={30} value={s.saverDelaySecs} onChange={(e) => num("saverDelaySecs", e.target.value)} />
       </Field>
@@ -377,6 +384,7 @@ function ScreensaverTab({ s }: { s: S }) {
           <option value="last">Last used view</option>
           <option value="lyrics">Lyrics</option>
           <option value="album">Album</option>
+          <option value="pulse">Pulse (cover disk with music bars)</option>
         </select>
       </Field>
       <Field label="Lyric style" hint="Font and provider order are shared with the main window (Appearance, Lyrics).">
@@ -386,6 +394,9 @@ function ScreensaverTab({ s }: { s: S }) {
       </Field>
       <Field label={`Text size: ${Math.round(s.saverTextScale * 100)}%`}>
         <input type="range" min={0.6} max={2} step={0.05} value={s.saverTextScale} onChange={(e) => num("saverTextScale", e.target.value)} />
+      </Field>
+      <Field label="Lyrics under the Pulse disk">
+        <input type="checkbox" checked={s.saverPulseLyrics} onChange={(e) => updateSettings({ saverPulseLyrics: e.target.checked })} />
       </Field>
       <Field label="Edge glow">
         <input type="checkbox" checked={s.saverGlow} onChange={(e) => updateSettings({ saverGlow: e.target.checked })} />

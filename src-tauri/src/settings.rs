@@ -89,6 +89,10 @@ pub struct Settings {
     /// Lyric style: "constellation"
     pub saver_style: String,
     pub saver_text_scale: f64,
+    /// Pulse view: show the current lyric line under the disk.
+    pub saver_pulse_lyrics: bool,
+    /// Lock Windows when leaving the screensaver: "auto" (only when it opened by itself), "always", "never".
+    pub saver_lock: String,
     pub saver_glow: bool,
     pub saver_glow_thickness: f64,
     pub saver_glow_spread: f64,
@@ -142,9 +146,11 @@ impl Default for Settings {
             saver_view: "lyrics".into(),
             saver_style: "constellation".into(),
             saver_text_scale: 1.0,
+            saver_pulse_lyrics: true,
+            saver_lock: "auto".into(),
             saver_glow: true,
-            saver_glow_thickness: 20.0,
-            saver_glow_spread: 100.0,
+            saver_glow_thickness: 0.0,
+            saver_glow_spread: 180.0,
             saver_beat_sync: true,
             saver_glow_color: String::new(),
             saver_displays: vec![],

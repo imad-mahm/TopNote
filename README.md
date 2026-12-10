@@ -42,9 +42,11 @@ It's built around the lyrics: it pulls them from Spotify, Musixmatch or LRCLIB, 
 ### 🌙 Late Night screensaver *(Windows only)*
 - **Turn on "Auto screensaver" in Settings → Screensaver or in the tray menu.** While Spotify plays and the PC sits idle (1 minute by default), TopNote covers the screen instead of Windows' own screen timeout, screensaver and lock.
 - **Lyrics view:** a clock, with the lyrics drawn as a **constellation** that builds one word at a time in sync with the vocals.
-- **Album view:** the cover, large, with playback controls. Click anywhere to switch views.
-- **Edge glow** in the colours of the current cover. It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
-- **Space** plays/pauses, **← →** skip, **Esc** or any other key exits. If the screensaver opened by itself, exiting locks Windows, just like Windows' own screensaver with "On resume, display logon screen". When the music stops, it closes after a minute and Windows' normal timeout and lock take over again.
+- **Album view:** the cover, large, with playback controls.
+- **Pulse view:** the cover as a round disk, ringed by music bars that jump with whatever the PC is playing, a faint halo in the song's colour, and the current lyric line underneath once the controls fade.
+- **Switch views** with the Lyrics · Album · Pulse buttons at the bottom, or click anywhere.
+- **Edge glow:** a soft ambient light from the screen edges in the song's own colour (the one Spotify uses behind its lyrics, or the cover's). It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
+- **Space** plays/pauses, **← →** skip, **Esc** or any other key exits. If the screensaver opened by itself, exiting locks Windows, just like Windows' own screensaver with "On resume, display logon screen" (Settings → Screensaver → "Lock Windows on exit" can make that always or never). When the music stops, it closes after a minute and Windows' normal timeout and lock take over again.
 - **Choose which displays** show it; the others go black. `topnote.exe --screensaver` starts it from a shortcut.
 
 ### 🎨 Make it yours
