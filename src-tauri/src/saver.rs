@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
-use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_NOT_PRESENT, QUNS_QUIET_TIME};
+use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
 
 /// Keep the display awake this long after music stops.
 const HOLD_AFTER_STOP: Duration = Duration::from_secs(30);
@@ -146,11 +146,38 @@ fn idle_for() -> Duration {
     Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(li.dwTime) as u64)
 }
 
-/// (someone is at the desktop: not locked / switched user, ok to open: also no fullscreen app or presentation)
+/// (someone is at the desktop: not locked / switched user, ok to open: no fullscreen game, video or presentation)
 fn desktop_state() -> (bool, bool) {
+    // QUNS_BUSY isn't used: overlays (FPS counters, game bars) make Windows report it all the time
     match unsafe { SHQueryUserNotificationState() } {
-        Ok(q) => (q != QUNS_NOT_PRESENT, q == QUNS_ACCEPTS_NOTIFICATIONS || q == QUNS_QUIET_TIME),
-        Err(_) => (true, true),
+        Ok(q) => (q != QUNS_NOT_PRESENT, q != QUNS_NOT_PRESENT && q != QUNS_RUNNING_D3D_FULL_SCREEN && q != QUNS_PRESENTATION_MODE && !foreground_fullscreen()),
+        Err(_) => (true, !foreground_fullscreen()),
+    }
+}
+
+/// The active window covers its whole monitor (a borderless game, a fullscreen video), the desktop itself aside.
+fn foreground_fullscreen() -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() {
+            return false;
+        }
+        let mut class = [0u16; 32];
+        let n = GetClassNameW(h, &mut class) as usize;
+        let class = String::from_utf16_lossy(&class[..n]);
+        if class == "Progman" || class == "WorkerW" {
+            return false;
+        }
+        let mut r = RECT::default();
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetWindowRect(h, &mut r).is_err() || !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
 }
 
