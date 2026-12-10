@@ -69,9 +69,10 @@ jobs:
       - name: "Acceptance: install the .deb, launch, stays running"
         shell: bash
         run: |
-          deb=$(ls src-tauri/target/release/bundle/deb/TopNote_*_amd64.deb | head -1)
-          sudo apt-get install -y "./$deb"
-          bin=$(dpkg-deb -c "$deb" | grep -o '\./usr/bin/[^ ]*' | head -1 | sed 's/^\.//')
+          debs=(src-tauri/target/release/bundle/deb/TopNote_*_amd64.deb)
+          sudo apt-get install -y "./${debs[0]}"
+          pkg=$(dpkg-deb -f "${debs[0]}" Package)
+          bin=$(dpkg -L "$pkg" | grep -m1 '^/usr/bin/.')
           echo "installed $bin"
           set +e
           dbus-run-session -- xvfb-run -a timeout 20 "$bin"
