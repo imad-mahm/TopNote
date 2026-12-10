@@ -83,3 +83,10 @@ export function readable(hex: string): string {
   const [h, s, l] = rgbToHsl((n >> 16) & 255, (n >> 8) & 255, n & 255);
   return `hsl(${Math.round(h)} ${Math.round(Math.max(s, 0.5) * 100)}% ${Math.round(Math.max(l, 0.68) * 100)}%)`;
 }
+
+/** A matte, muted shade of a CSS `rgb(r, g, b)`: hue turned `deg`, saturation capped, at `light`% lightness. */
+export function mutedShade(rgb: string, deg: number, light: number) {
+  const [r, g, b] = (rgb.match(/[\d.]+/g)?.map(Number) ?? [170, 170, 170]).slice(0, 3);
+  const [h, s] = rgbToHsl(r, g, b);
+  return `hsl(${Math.round((h + deg + 360) % 360)} ${Math.round(Math.min(s * 0.55, 0.4) * 100)}% ${light}%)`;
+}

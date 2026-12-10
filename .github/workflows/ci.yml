@@ -1,0 +1,21 @@
+# Every push and pull request: type check, frontend tests, Rust tests and clippy on Windows and Linux.
+name: CI
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["v*"] # the release workflow runs these itself
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm run build # the Rust crate embeds dist/
+      - run: npm run verify

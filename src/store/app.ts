@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, metaOf, on, type AuthStatus, type LaunchStatus, type LyricsResult, type Playback, type Settings, type Translation } from "../lib/ipc";
+import { api, metaOf, on, type AuthStatus, type LaunchStatus, type LyricsResult, type Playback, type Settings, type Translation, type Update } from "../lib/ipc";
+import { isWindows } from "../lib/platform";
 import { emptyAnchor, estimate, reconcile, type Anchor } from "../lib/clock";
 import { paletteFromImage } from "../lib/color";
 
@@ -29,6 +30,8 @@ type AppStore = {
   panel: "search" | "queue" | null;
   /** a player is being started for "Play" with nothing playing anywhere */
   launch: LaunchStatus | null;
+  /** a newer TopNote is out (cleared when dismissed) */
+  update: Update | null;
 };
 
 export const useApp = create<AppStore>(() => ({
@@ -46,6 +49,7 @@ export const useApp = create<AppStore>(() => ({
   translation: null,
   panel: null,
   launch: null,
+  update: null,
 }));
 
 /** Global offset + this song's remembered offset. */
@@ -105,6 +109,16 @@ export async function loadTranslation() {
 
 const set = useApp.setState;
 const get = useApp.getState;
+
+/** Windows: downloads, installs and restarts TopNote; Linux: opens the release page. */
+export async function installUpdate(u: Update) {
+  if (isWindows) toast(`Downloading TopNote ${u.version}…`);
+  try {
+    await api.updateInstall(u);
+  } catch (e) {
+    toast(`Update failed: ${e}`);
+  }
+}
 
 let toastTimer: number | undefined;
 export function toast(msg: string) {
@@ -264,6 +278,7 @@ export async function boot() {
   const syncMaximized = () => win.isMaximized().then((v) => get().maximized !== v && set({ maximized: v }), () => {});
   syncMaximized();
   await win.onResized(syncMaximized);
+  await on<Update>("update://available", (u) => set({ update: u }));
   await on<null>("ui://toggleView", () => {
     if (win.label !== "main") return;
     const s = get().settings;

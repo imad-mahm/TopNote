@@ -26,6 +26,14 @@ export type Playback = {
   ts: number;
 };
 
+/** A newer TopNote release (from GitHub). */
+export type Update = {
+  version: string;
+  notes: string;
+  page: string;
+  asset: { name: string; url: string; size: number; digest: string | null } | null;
+};
+
 export type Word = { startMs: number; text: string };
 export type Line = { startMs: number; endMs: number | null; text: string; words?: Word[] };
 export type Lyrics = {
@@ -87,14 +95,17 @@ export type Settings = {
   saverControlsSecs: number;
   saverDefaultView: "last" | "lyrics" | "album" | "pulse";
   saverView: "lyrics" | "album" | "pulse";
-  saverStyle: "constellation";
+  saverStyle: "constellation" | "depth" | "ring" | "classic";
   saverTextScale: number;
   saverPulseLyrics: boolean;
+  saverPulseShape: "bars" | "wave";
+  checkUpdates: boolean;
   saverLock: "auto" | "always" | "never";
   saverGlow: boolean;
   saverGlowThickness: number;
   saverGlowSpread: number;
   saverBeatSync: boolean;
+  saverGlowPulse: number;
   /** fixed glow colour, "" = from the artwork */
   saverGlowColor: string;
   /** monitor names showing the screensaver, [] = primary */
@@ -192,6 +203,8 @@ export const api = {
   resetStats: () => invoke<void>("reset_stats"),
   showSpotify: () => invoke<void>("show_spotify"),
   saverOpen: () => invoke<void>("saver_open"),
+  updateCheck: () => invoke<Update | null>("update_check"),
+  updateInstall: (update: Update) => invoke<void>("update_install", { update }),
   saverExit: () => invoke<void>("saver_exit"),
   saverInfo: () => invoke<{ supported: boolean; inactivityLimitSecs: number | null }>("saver_info"),
 };

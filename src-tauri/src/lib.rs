@@ -20,6 +20,7 @@ mod topmost;
 #[path = "topmost_x11.rs"]
 mod topmost;
 mod translate;
+mod update;
 mod window;
 
 use state::{AppState, USER_AGENT};
@@ -136,6 +137,7 @@ pub fn run() {
             window::register_shortcuts(&handle, &st);
             #[cfg(windows)]
             saver::spawn(handle.clone(), st.clone());
+            update::spawn(handle.clone(), st.clone());
             playback::smtc::spawn(st.clone());
             playback::spawn(handle, st);
             Ok(())
@@ -150,6 +152,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            commands::update_check,
+            commands::update_install,
             commands::set_settings,
             commands::auth_status,
             commands::login,

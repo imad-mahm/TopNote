@@ -144,3 +144,18 @@ pub fn fill_ends(lines: &mut [Line], duration_ms: i64) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fills_missing_ends_from_the_next_line() {
+        let l = |start_ms, end_ms| Line { start_ms, end_ms, text: String::new(), words: None };
+        let mut lines = vec![l(0, None), l(1000, Some(1500)), l(2000, None)];
+        fill_ends(&mut lines, 5000);
+        assert_eq!(lines.iter().map(|l| l.end_ms).collect::<Vec<_>>(), [Some(1000), Some(1500), Some(5000)]);
+        let mut late = vec![l(9000, None)];
+        fill_ends(&mut late, 5000); // duration shorter than the line: never ends before it starts
+        assert_eq!(late[0].end_ms, Some(9000));
+    }
+}

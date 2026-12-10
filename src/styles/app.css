@@ -361,3 +361,12 @@ kbd { font-size: 10px; color: var(--faint); margin-left: auto; font-family: inhe
 .see-through::after, .theme-overlay::after { content: ""; position: absolute; inset: 0; z-index: 60; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .see-through:hover::after, .theme-overlay:hover::after { opacity: 1; }
 .is-fullscreen .backdrop, .is-fullscreen::after { box-shadow: none; }
+
+/* "TopNote X is available" bar in the main window */
+.update-bar {
+  position: fixed; left: 50%; top: 40px; transform: translateX(-50%); z-index: 99; display: flex; align-items: center; gap: 8px;
+  background: var(--menu-bg); color: var(--text); padding: 5px 6px 5px 12px; border-radius: 999px; font-size: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .4); white-space: nowrap; animation: fadein .15s;
+}
+.update-bar button { border: 0; border-radius: 999px; padding: 3px 10px; font: inherit; cursor: pointer; background: var(--accent, #1db954); color: #000; font-weight: 600; }
+.update-bar button.x { background: none; color: var(--faint); padding: 0 6px; font-size: 15px; font-weight: 400; }

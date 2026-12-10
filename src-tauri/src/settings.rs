@@ -91,6 +91,10 @@ pub struct Settings {
     pub saver_text_scale: f64,
     /// Pulse view: show the current lyric line under the disk.
     pub saver_pulse_lyrics: bool,
+    /// Pulse view: "bars" round the disk or a "wave" outline.
+    pub saver_pulse_shape: String,
+    /// Look for a newer TopNote on GitHub at start and every 12 h.
+    pub check_updates: bool,
     /// Lock Windows when leaving the screensaver: "auto" (only when it opened by itself), "always", "never".
     pub saver_lock: String,
     pub saver_glow: bool,
@@ -98,6 +102,8 @@ pub struct Settings {
     pub saver_glow_spread: f64,
     /// Glow follows the music's bass (WASAPI loopback); otherwise it breathes slowly.
     pub saver_beat_sync: bool,
+    /// How strongly the edge glow reacts to the beat (1 = default, 0 = steady).
+    pub saver_glow_pulse: f64,
     /// Fixed glow colour; empty = from the artwork.
     pub saver_glow_color: String,
     /// Monitor names that show the screensaver (others go black); empty = primary display.
@@ -147,11 +153,14 @@ impl Default for Settings {
             saver_style: "constellation".into(),
             saver_text_scale: 1.0,
             saver_pulse_lyrics: true,
+            saver_pulse_shape: "bars".into(),
+            check_updates: true,
             saver_lock: "auto".into(),
             saver_glow: true,
             saver_glow_thickness: 0.0,
             saver_glow_spread: 180.0,
             saver_beat_sync: true,
+            saver_glow_pulse: 1.0,
             saver_glow_color: String::new(),
             saver_displays: vec![],
         }
@@ -243,5 +252,26 @@ mod tests {
         assert_eq!((s.bg_opacity, s.text_opacity), (0.6, 0.6));
         let s: Settings = serde_json::from_value(migrate(serde_json::json!({"opacity": 0.6, "bgOpacity": 0.0}))).unwrap();
         assert_eq!((s.bg_opacity, s.text_opacity), (0.0, 0.6));
+    }
+
+    /// The frontend's tests use these defaults (src/test/settings.default.json), and a frontend test checks
+    /// the file has exactly the keys of the TypeScript `Settings` type: together they keep both sides in step.
+    /// After changing a default or adding a setting: `UPDATE_FIXTURES=1 cargo test` rewrites the file.
+    #[test]
+    fn defaults_match_the_frontend_fixture() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/test/settings.default.json");
+        let ours = serde_json::to_value(Settings::default()).unwrap();
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(&path, serde_json::to_string_pretty(&ours).unwrap() + "\n").unwrap();
+        }
+        let theirs: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(ours, theirs, "settings defaults changed: run `UPDATE_FIXTURES=1 cargo test` and commit the fixture");
+    }
+
+    #[test]
+    fn unknown_and_missing_keys_fall_back_to_defaults() {
+        let s: Settings = serde_json::from_value(migrate(serde_json::json!({"saverLock": "always", "noSuchKey": 1}))).unwrap();
+        assert_eq!(s.saver_lock, "always");
+        assert_eq!(s.saver_glow_pulse, Settings::default().saver_glow_pulse);
     }
 }

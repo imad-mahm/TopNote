@@ -5,7 +5,9 @@ import type { TimedWord } from "./words";
 /** What a lyric style draws from: the current line's timed words, the word being sung and the screen. */
 export type LyricStyleProps = {
   words: TimedWord[];
-  /** stable per line (seed for layouts) */
+  /** seed for the style's random choices: stable while a line shows, different every time a line shows
+   *  (a repeated chorus line looks different each time). The artistic styles vary with it; Ring and
+   *  Classic are deliberately fixed (the user's call). */
   lineKey: string;
   /** word being sung, -1 before the first */
   wordIdx: number;
@@ -19,5 +21,6 @@ export type LyricStyleProps = {
 };
 export type LyricStyle = (p: LyricStyleProps) => JSX.Element;
 
-/** Add more styles here (centred word stack, typewriter…) and to Settings["saverStyle"]. */
+/** Add more styles here and to Settings["saverStyle"] (ipc.ts) and its <select> in Settings.tsx. */
+/** Line-by-line styles. "depth", "ring" and "classic" are not here: they show the whole song (picked in Saver.tsx). */
 export const LYRIC_STYLES: Record<string, LyricStyle> = { constellation: Constellation };

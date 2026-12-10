@@ -1,0 +1,98 @@
+# Push a tag vX.Y.Z (matching the version in package.json, tauri.conf.json and Cargo.toml) to release.
+# Order: all tests -> build both installers -> install and launch each one -> publish the GitHub release.
+# Nothing is published unless every step before it passed.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the app version everywhere
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          pkg=$(node -p "require('./package.json').version")
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cargo=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
+          echo "tag $v, package.json $pkg, tauri.conf.json $conf, Cargo.toml $cargo"
+          [ "$v" = "$pkg" ] && [ "$v" = "$conf" ] && [ "$v" = "$cargo" ]
+
+  windows:
+    needs: [test, version]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm run tauri build -- --bundles nsis
+      - name: "Acceptance: silent install, launch, stays running"
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/TopNote_*_x64-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\TopNote\topnote.exe"
+          if (-not (Test-Path $exe)) { throw "not installed at $exe" }
+          if (-not (Get-Process topnote -ErrorAction SilentlyContinue)) { Start-Process $exe }
+          Start-Sleep 20
+          $p = Get-Process topnote -ErrorAction SilentlyContinue
+          if (-not $p) { throw "TopNote exited within 20 s of starting" }
+          Write-Host "TopNote running (pid $($p.Id -join ','))"
+          $log = "$env:APPDATA\lb.imad.topnote\topnote.log"
+          if (Test-Path $log) { Get-Content $log -Tail 40 }
+          Stop-Process -Name topnote -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: src-tauri/target/release/bundle/nsis/TopNote_*_x64-setup.exe
+          if-no-files-found: error
+
+  linux:
+    needs: [test, version]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm run tauri build -- --bundles deb
+      - name: "Acceptance: install the .deb, launch, stays running"
+        shell: bash
+        run: |
+          deb=$(ls src-tauri/target/release/bundle/deb/TopNote_*_amd64.deb | head -1)
+          sudo apt-get install -y "./$deb"
+          bin=$(dpkg-deb -c "$deb" | grep -o '\./usr/bin/[^ ]*' | head -1 | sed 's/^\.//')
+          echo "installed $bin"
+          set +e
+          dbus-run-session -- xvfb-run -a timeout 20 "$bin"
+          code=$?
+          set -e
+          # 124 = still running when the timeout stopped it, which is what we want
+          [ "$code" = 124 ] || { echo "TopNote exited early with code $code"; exit 1; }
+          tail -40 ~/.local/share/lb.imad.topnote/topnote.log 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: src-tauri/target/release/bundle/deb/TopNote_*_amd64.deb
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la assets
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --title "TopNote ${GITHUB_REF_NAME#v}" --generate-notes

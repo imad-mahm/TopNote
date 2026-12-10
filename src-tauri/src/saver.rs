@@ -4,9 +4,10 @@
 //! - Keep-awake: `SetThreadExecutionState(DISPLAY|SYSTEM)` while music plays (and 30 s after it stops),
 //!   so Windows' display timer, screensaver and the lock that follows them never fire.
 //! - Idle: `GetLastInputInfo` once a second; past the delay the screensaver windows open.
-//! - Exiting a screensaver that opened by itself locks Windows (after a short grace, like Windows'
-//!   own "On resume, display logon screen"). The secure lock screen itself can't be drawn over.
-//! - Music stopped for 60 s: the screensaver closes (and locks, when it opened by itself).
+//! - Exiting locks Windows per `saver_lock` (default: only one that opened by itself, after a short
+//!   grace, like Windows' own "On resume, display logon screen"). The lock screen can't be drawn over.
+//! - Music stopped for 60 s: a screensaver that opened by itself closes. One opened by hand stays,
+//!   with the screen kept on, until the user leaves it.
 use crate::state::AppState;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -232,8 +233,10 @@ pub fn spawn(app: AppHandle, st: Arc<AppState>) {
                     last_play = Some(Instant::now());
                 }
                 let (present, may_open) = desktop_state();
-                // locked: let the lock screen's own display timeout run, keep only the system awake for the music
-                let hold = s.saver_auto && present && last_play.is_some_and(|t| t.elapsed() < HOLD_AFTER_STOP);
+                // locked: let the lock screen's own display timeout run, keep only the system awake for the music.
+                // A screensaver opened by hand stays (and keeps the screen on) until the user leaves it.
+                let manual = is_open() && !AUTO.load(Ordering::SeqCst);
+                let hold = present && (manual || s.saver_auto && last_play.is_some_and(|t| t.elapsed() < HOLD_AFTER_STOP));
                 if hold != holding {
                     keep_awake(hold);
                     holding = hold;
@@ -244,7 +247,7 @@ pub fn spawn(app: AppHandle, st: Arc<AppState>) {
                     let quiet_since = last_play.map_or(opened, |t| t.max(opened));
                     if !present {
                         close(&app, false); // Win+L: don't greet the user with it again after signing in
-                    } else if !on && quiet_since.elapsed() > PAUSED_GRACE {
+                    } else if !manual && !on && quiet_since.elapsed() > PAUSED_GRACE {
                         close(&app, locks(&s.saver_lock, AUTO.load(Ordering::SeqCst), true));
                     }
                 } else if s.saver_auto && on && may_open && idle_for() >= Duration::from_secs(s.saver_delay_secs.max(15)) {
@@ -455,5 +458,18 @@ mod beat {
             assert!(out[0] < 60 && out[BANDS - 1] < 60, "far bands stay low");
             assert_eq!(Bands::new(rate).compute(&vec![0.0; FFT_N], 0), vec![0u8; BANDS]);
         }
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    #[test]
+    fn lock_setting() {
+        use super::locks;
+        assert!(locks("always", false, false));
+        assert!(!locks("never", true, true));
+        assert!(locks("auto", true, true));
+        assert!(!locks("auto", false, true), "a saver opened by hand never locks in auto");
+        assert!(!locks("auto", true, false), "nor in the first seconds");
     }
 }

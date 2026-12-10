@@ -351,3 +351,13 @@ pub fn saver_info() -> SaverInfo {
     #[cfg(not(windows))]
     SaverInfo { supported: false, inactivity_limit_secs: None }
 }
+
+#[tauri::command]
+pub async fn update_check(st: St<'_>) -> Result<Option<crate::update::Update>> {
+    crate::update::check(&st.http).await
+}
+
+#[tauri::command]
+pub async fn update_install(app: AppHandle, st: St<'_>, update: crate::update::Update) -> Result<()> {
+    crate::update::install(&app, &st.http, update).await
+}

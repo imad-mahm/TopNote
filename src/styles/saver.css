@@ -26,8 +26,9 @@ html.is-saver, html.is-saver body { background: #000; overflow: hidden; }
   opacity: .38;
 }
 .sv-glow-layer.thick { --t: calc(var(--glow-t) * 1.6); --s: calc(var(--glow-s) * 1.8); opacity: .1; animation: sv-breathe 7s ease-in-out infinite; }
-.sv-glow.beat .sv-glow-layer.thick { animation: none; opacity: calc(.08 + .3 * var(--beat)); transition: opacity 120ms linear; }
-.sv-glow.beat .sv-glow-layer:not(.thick) { opacity: calc(.3 + .18 * var(--beat)); transition: opacity 120ms linear; }
+/* --glow-k: the "Glow reaction" setting (0 steady … 3 wild) */
+.sv-glow.beat .sv-glow-layer.thick { animation: none; opacity: calc(.08 + .3 * var(--beat) * var(--glow-k, 1)); transition: opacity 120ms linear; }
+.sv-glow.beat .sv-glow-layer:not(.thick) { opacity: calc(.3 + .18 * var(--beat) * var(--glow-k, 1)); transition: opacity 120ms linear; }
 .sv-glow-spin {
   position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax;
   background: conic-gradient(var(--g1), color-mix(in srgb, var(--g2) 55%, transparent), var(--g2), color-mix(in srgb, var(--g1) 35%, transparent), var(--g1));
@@ -129,3 +130,39 @@ html.is-saver, html.is-saver body { background: #000; overflow: hidden; }
 .saver.is-active .pulse-lyric { opacity: 0; }
 @keyframes pulse-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .pulse-line { animation: none; } }
+
+/* depth lyrics */
+.depth { position: absolute; inset: 0; font-family: var(--lyric-font); font-weight: 800; letter-spacing: -.01em; transition: opacity .4s ease; }
+.depth.leaving { opacity: 0; }
+.d-word {
+  position: absolute; left: 0; top: 0; white-space: nowrap; color: #8d8d8d;
+  transition: transform .7s cubic-bezier(.2, .7, .2, 1), filter .7s ease, opacity .7s ease, color .7s ease;
+}
+.d-word.on { color: #f6efe2; text-shadow: 0 0 30px color-mix(in srgb, var(--g1) 55%, transparent); }
+.d-in { display: inline-block; animation: d-arrive .35s ease-out both; }
+@keyframes d-arrive { from { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .d-word { transition: opacity .3s; } .d-in { animation: none; } }
+
+/* ring lyrics: words on a giant circle; .ring-c sits at the circle's centre (often off screen) */
+.ring { position: absolute; inset: 0; overflow: hidden; font-family: var(--lyric-font); font-weight: 600; }
+.ring-c { position: absolute; width: 0; height: 0; }
+.r-word {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; white-space: nowrap; color: #a8a8a8;
+  transition: transform .6s cubic-bezier(.3, .7, .2, 1), opacity .6s ease, color .4s ease;
+  animation: r-in .6s ease-out both;
+}
+.r-word.mark { color: #777; }
+.r-word.on { color: #f6efe2; font-weight: 800; text-shadow: 0 0 18px color-mix(in srgb, var(--g1) 70%, transparent), 0 0 42px color-mix(in srgb, var(--g1) 40%, transparent); }
+@keyframes r-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .r-word { transition: opacity .3s, color .3s; } }
+
+/* classic lyrics: a scrolling column, faded out above (under the clock) and at the bottom */
+.classic {
+  position: absolute; inset: 0; overflow: hidden; font-family: var(--lyric-font); font-weight: 700; line-height: 1.25;
+  -webkit-mask: linear-gradient(transparent 0, transparent 27%, #000 42%, #000 78%, transparent 96%);
+}
+.cl-col { position: relative; transition: transform .6s cubic-bezier(.3, .7, .2, 1); }
+.cl-line { padding: .28em 0; color: #9a9a9a; transition: transform .5s ease, opacity .5s ease; }
+.cl-line.on { color: #6f6f6f; }
+.cl-line.on .sung { color: #f6efe2; text-shadow: 0 0 22px color-mix(in srgb, var(--g1) 50%, transparent); transition: color .15s, text-shadow .3s; }
+@media (prefers-reduced-motion: reduce) { .cl-col, .cl-line { transition: opacity .3s; } }

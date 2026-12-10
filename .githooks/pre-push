@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs every check before a push (enable once per clone: git config core.hooksPath .githooks).
+# Skip in an emergency with: git push --no-verify
+export PATH="$PATH:$HOME/.cargo/bin"
+echo "pre-push: npm run verify"
+npm run verify || { echo "pre-push: checks failed, push stopped"; exit 1; }

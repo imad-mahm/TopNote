@@ -10,7 +10,8 @@ import { paletteFromImage, readable, type Palette } from "../lib/color";
 import { useQueueDock, useSize } from "../lib/hooks";
 import { api, type Settings } from "../lib/ipc";
 import { layoutFor } from "../lib/layout";
-import { control, setFullscreen, toast, updateSettings, useApp, usePlayback } from "../store/app";
+import { isWindows } from "../lib/platform";
+import { control, installUpdate, setFullscreen, toast, updateSettings, useApp, usePlayback } from "../store/app";
 import { Artwork, ArtworkView, TrackInfo } from "./ArtworkView";
 import { LyricsView } from "./LyricsView";
 
@@ -65,6 +66,7 @@ export function Player() {
   const p = usePlayback();
   const settings = useApp((s) => s.settings)!;
   const toastMsg = useApp((s) => s.toast);
+  const update = useApp((s) => s.update);
   const panel = useApp((s) => s.panel);
   const lyr = useApp((s) => s.lyrics);
   const launch = useApp((s) => s.launch);
@@ -253,6 +255,13 @@ export function Player() {
       {panel === "search" && settings.manualSearch && layout !== "strip" && <SearchPanel />}
       {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
       {toastMsg && <div className="toast">{toastMsg}</div>}
+      {update && (
+        <div className="update-bar" role="status">
+          <span>TopNote {update.version} is available</span>
+          <button onClick={() => installUpdate(update)}>{isWindows ? "Install" : "Download"}</button>
+          <button className="x" title="Later" onClick={() => useApp.setState({ update: null })}>×</button>
+        </div>
+      )}
     </div>
   );
 }

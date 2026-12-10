@@ -43,6 +43,20 @@ describe("layout", () => {
     expect(layout(labels, "some line", 1600, 500, 20)).toEqual(layout(labels, "some line", 1600, 500, 20));
     expect(layout(labels, "other line", 1600, 500, 20)).not.toEqual(layout(labels, "some line", 1600, 500, 20));
   });
+  it("leans towards the middle", () => {
+    // averaged over many lines: label centres sit well inside the band, not out at the sides
+    let dx = 0, dy = 0, n = 0;
+    for (let k = 0; k < 40; k++) {
+      layout(labels, `line ${k}`, 1600, 500, 20).forEach((a, i) => {
+        dx += Math.abs(a.x + labels[i] / 2 - 800);
+        dy += Math.abs(a.y - 250);
+        n++;
+      });
+    }
+    // before the centre pull these were about 379 and 117
+    expect(dx / n).toBeLessThan(320);
+    expect(dy / n).toBeLessThan(95);
+  });
   it("keeps labels apart and inside the band", () => {
     const p = layout(labels, "keep apart", 1600, 500, 20);
     p.forEach((a, i) => {

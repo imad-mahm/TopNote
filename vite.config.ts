@@ -7,5 +7,5 @@ export default defineConfig({
   server: { port: 1420, strictPort: true },
   envPrefix: ["VITE_", "TAURI_"],
   build: { target: "es2022", outDir: "dist" },
-  test: { environment: "node" },
+  test: { environment: "jsdom", setupFiles: ["src/test/setup.ts"] },
 } as any);

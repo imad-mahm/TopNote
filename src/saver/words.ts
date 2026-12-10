@@ -47,7 +47,7 @@ export function wordAt(words: TimedWord[], pos: number): number {
 
 export type Pt = { x: number; y: number };
 
-function rng(seed: string) {
+export function rng(seed: string) {
   let h = 1779033703 ^ seed.length;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
   return () => {
@@ -66,8 +66,8 @@ function gap(a: Pt, aw: number, b: Pt, bw: number, h: number) {
 
 /**
  * Node positions (px) for a line's words inside a `w`×`h` band: loose, slightly random but balanced
- * (best of many seeded candidates, far from earlier labels, not too far from the previous node),
- * the same every time for the same line.
+ * (best of many seeded candidates, far from earlier labels, not too far from the previous node,
+ * drawn towards the middle so a line doesn't bunch up on one side), the same every time for the same line.
  */
 export function layout(labels: number[], seed: string, w: number, h: number, labelH: number): Pt[] {
   const rand = rng(seed);
@@ -77,12 +77,16 @@ export function layout(labels: number[], seed: string, w: number, h: number, lab
     let best: Pt = { x: 0, y: 0 };
     let bestScore = -Infinity;
     for (let k = 0; k < 40; k++) {
-      const c = { x: rand() * Math.max(1, w - lw), y: labelH + rand() * Math.max(1, h - 2 * labelH) };
+      // mean of two randoms: candidates cluster around the middle but still reach the edges
+      const mid = () => (rand() + rand()) / 2;
+      const c = { x: mid() * Math.max(1, w - lw), y: labelH + mid() * Math.max(1, h - 2 * labelH) };
       let near = Math.min(w, h);
       for (let j = 0; j < pts.length; j++) near = Math.min(near, gap(c, lw, pts[j], labels[j], labelH));
       const prev = pts[i - 1];
       const far = prev ? Math.max(0, Math.hypot(c.x - prev.x, c.y - prev.y) - reach) : 0;
-      const score = (near === 0 ? -1e6 : Math.min(near, h * 0.3)) - far * 1.5;
+      // label centre's distance from the band's centre, width-normalised so wide screens don't over-squeeze
+      const off = Math.hypot((c.x + lw / 2 - w / 2) / Math.max(1, w / h), c.y - h / 2);
+      const score = (near === 0 ? -1e6 : Math.min(near, h * 0.3)) - far * 1.5 - off * 0.35;
       if (score > bestScore) {
         bestScore = score;
         best = c;

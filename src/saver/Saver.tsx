@@ -9,6 +9,9 @@ import { lineWords, wordAt } from "./words";
 import { LYRIC_STYLES } from "./styles";
 import { Constellation } from "./Constellation";
 import { Pulse } from "./Pulse";
+import { Depth } from "./Depth";
+import { Ring } from "./Ring";
+import { Classic } from "./Classic";
 
 type View = "lyrics" | "album" | "pulse";
 const VIEWS: { id: View; label: string }[] = [
@@ -66,6 +69,13 @@ function Lyrics({ lines, accent, scale, style }: { lines: Line[]; accent: string
   const [cur, setCur] = useState({ line: -1, word: -1 });
   const [leaving, setLeaving] = useState(-1);
   const prev = useRef(-1);
+  // a fresh seed each time a line starts, so repeats (and replays) never look the same
+  const [seeds] = useState(() => new Map<number, string>());
+  const seedFor = (i: number) => {
+    // (checked against the text too: the map outlives a song change, and indexes repeat)
+    if (!seeds.get(i)?.startsWith(`${lines[i].text}#`)) seeds.set(i, `${lines[i].text}#${Math.random()}`);
+    return seeds.get(i)!;
+  };
   useFrame((pos) => {
     let li = activeIndex(lines, pos);
     if (li >= 0 && !words[li].length) li = -1;
@@ -75,11 +85,22 @@ function Lyrics({ lines, accent, scale, style }: { lines: Line[]; accent: string
   useEffect(() => {
     const was = prev.current;
     prev.current = cur.line;
+    // the next time this line comes round (seek back, repeat), it gets a new look
+    if (was >= 0 && was !== cur.line) setTimeout(() => seeds.delete(was), 500);
     if (was < 0 || was === cur.line) return;
     setLeaving(was);
     const t = setTimeout(() => setLeaving(-1), 450);
     return () => clearTimeout(t);
   }, [cur.line]);
+  // whole-song styles
+  const Song = { depth: Depth, ring: Ring, classic: Classic }[style] ?? null;
+  if (Song)
+    return (
+      <>
+        <Clock />
+        <Song lines={words} width={w} height={h} scale={scale} />
+      </>
+    );
   const Style = LYRIC_STYLES[style] ?? Constellation;
   // same key for a line while current and while fading out, so its stars don't replay their entrance
   const shown = [leaving, cur.line].filter((i, k, a) => i >= 0 && a.indexOf(i) === k);
@@ -90,7 +111,7 @@ function Lyrics({ lines, accent, scale, style }: { lines: Line[]; accent: string
         <Style
           key={i}
           words={words[i]}
-          lineKey={lines[i].text}
+          lineKey={seedFor(i)}
           wordIdx={i === cur.line ? cur.word : words[i].length - 1}
           accent={accent}
           width={w}
@@ -195,6 +216,7 @@ export function Saver() {
     "--lyric-font": FONTS[s.lyricFont] ?? FONTS.inter,
     "--glow-t": `${s.saverGlowThickness}px`,
     "--glow-s": `${s.saverGlowSpread}px`,
+    "--glow-k": s.saverGlowPulse,
   } as CSSProperties;
   const trackOffset = (p?.trackId && s.trackOffsets?.[p.trackId]) || 0;
 
@@ -207,7 +229,7 @@ export function Saver() {
         </div>
       )}
       <div className={`sv-view ${shown === "pulse" ? "show" : ""}`}>
-        <Pulse art={p?.artUrl} lines={synced ? l!.lines : null} showLyrics={s.saverPulseLyrics} on={shown === "pulse"} />
+        <Pulse art={p?.artUrl} lines={synced ? l!.lines : null} showLyrics={s.saverPulseLyrics} shape={s.saverPulseShape === "wave" ? "wave" : "bars"} on={shown === "pulse"} />
       </div>
       <div className={`sv-view sv-album ${shown === "album" ? "show" : ""}`}>
         {p?.artUrl && <img className="sv-bleed" src={p.artUrl} crossOrigin="anonymous" alt="" />}

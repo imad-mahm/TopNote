@@ -1,8 +1,9 @@
 import { canPlayInApp, credentialStore, isWindows } from "../lib/platform";
 import { useEffect, useState } from "react";
 import { availableMonitors, getCurrentWindow, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
-import { api, type CacheStats, type ListeningStats, type ProviderHealth, type Settings as S, type Theme } from "../lib/ipc";
-import { refreshAuth, toast, updateSettings, useApp } from "../store/app";
+import { getVersion } from "@tauri-apps/api/app";
+import { api, type CacheStats, type ListeningStats, type ProviderHealth, type Settings as S, type Theme, type Update } from "../lib/ipc";
+import { installUpdate, refreshAuth, toast, updateSettings, useApp } from "../store/app";
 
 const TABS = ["Account", "Lyrics", "Appearance", "Behaviour", ...(isWindows ? (["Screensaver"] as const) : []), "Advanced", "Diagnostics"] as const;
 type Tab = (typeof TABS)[number];
@@ -390,10 +391,19 @@ function ScreensaverTab({ s }: { s: S }) {
       <Field label="Lyric style" hint="Font and provider order are shared with the main window (Appearance, Lyrics).">
         <select value={s.saverStyle} onChange={(e) => updateSettings({ saverStyle: e.target.value as S["saverStyle"] })}>
           <option value="constellation">Constellation</option>
+          <option value="depth">Depth (words recede into the dark)</option>
+          <option value="ring">Ring (the whole song on a turning circle)</option>
+          <option value="classic">Classic (line by line)</option>
         </select>
       </Field>
       <Field label={`Text size: ${Math.round(s.saverTextScale * 100)}%`}>
         <input type="range" min={0.6} max={2} step={0.05} value={s.saverTextScale} onChange={(e) => num("saverTextScale", e.target.value)} />
+      </Field>
+      <Field label="Pulse around the disk">
+        <select value={s.saverPulseShape} onChange={(e) => updateSettings({ saverPulseShape: e.target.value as S["saverPulseShape"] })}>
+          <option value="bars">Bars</option>
+          <option value="wave">Wave</option>
+        </select>
       </Field>
       <Field label="Lyrics under the Pulse disk">
         <input type="checkbox" checked={s.saverPulseLyrics} onChange={(e) => updateSettings({ saverPulseLyrics: e.target.checked })} />
@@ -412,6 +422,11 @@ function ScreensaverTab({ s }: { s: S }) {
           <Field label="Pulse with the music" hint="Listens to what the PC plays (never the microphone). Off: a slow breathing glow.">
             <input type="checkbox" checked={s.saverBeatSync} onChange={(e) => updateSettings({ saverBeatSync: e.target.checked })} />
           </Field>
+          {s.saverBeatSync && (
+            <Field label={`Glow reaction: ${Math.round(s.saverGlowPulse * 100)}%`} hint="How strongly the edge glow flares on the beat. 0% keeps it steady.">
+              <input type="range" min={0} max={3} step={0.1} value={s.saverGlowPulse} onChange={(e) => num("saverGlowPulse", e.target.value)} />
+            </Field>
+          )}
           <Field label="Glow colour">
             <select value={s.saverGlowColor ? "fixed" : "artwork"} onChange={(e) => updateSettings({ saverGlowColor: e.target.value === "fixed" ? "#ff5fa2" : "" })}>
               <option value="artwork">From artwork</option>
@@ -461,9 +476,52 @@ function Behaviour({ s }: { s: S }) {
   );
 }
 
+function Updates({ s }: { s: S }) {
+  const [state, setState] = useState<"idle" | "checking" | "current" | "error">("idle");
+  const [found, setFound] = useState<Update | null>(null);
+  const check = async () => {
+    setState("checking");
+    try {
+      const u = await api.updateCheck();
+      setFound(u);
+      setState(u ? "idle" : "current");
+    } catch {
+      setState("error");
+    }
+  };
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    getVersion().then(setVersion, () => {});
+  }, []);
+  return (
+    <>
+      <Field label="Check for updates automatically" hint="Looks for a newer TopNote on GitHub at start and every 12 hours.">
+        <input type="checkbox" checked={s.checkUpdates} onChange={(e) => updateSettings({ checkUpdates: e.target.checked })} />
+      </Field>
+      {/* a div, not Field's <label>: a label would click its first button */}
+      <div className="field">
+        <span>TopNote {version}</span>
+        <div>
+          <button className="pill" disabled={state === "checking"} onClick={check}>
+            {state === "checking" ? "Checking…" : "Check for updates"}
+          </button>
+          {state === "current" && <small>You have the latest version.</small>}
+          {state === "error" && <small className="bad">Couldn't reach GitHub.</small>}
+          {found && (
+            <button className="pill" onClick={() => installUpdate(found)}>
+              {isWindows ? `Install ${found.version}` : `Download ${found.version}`}
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Advanced({ s }: { s: S }) {
   return (
     <>
+      <Updates s={s} />
       <Field
         label="Manual lyrics search"
         hint="Adds “Search lyrics…” to the right-click menu so you can pick the right lyrics when the automatic match is wrong. Picks are remembered per song."

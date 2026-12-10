@@ -1,7 +1,7 @@
 //! Provider chain: priority order, per-provider timeout, hedged start of the next provider
 //! when the current one is slow, circuit breaker, cache.
 use super::model::*;
-use super::{cache, lrclib, musixmatch, spotify, Health};
+use super::{cache, lrclib, musixmatch, spotify};
 use crate::error::Result;
 use crate::playback::smtc::now_ms;
 use crate::state::AppState;
@@ -56,7 +56,7 @@ fn breaker_open(st: &AppState, name: &str) -> Option<u64> {
 
 fn record(st: &AppState, name: &str, res: &std::result::Result<Option<Lyrics>, ProviderError>) {
     let mut map = st.lyrics.health.lock().unwrap();
-    let h = map.entry(name.to_string()).or_insert_with(Health::default);
+    let h = map.entry(name.to_string()).or_default();
     match res {
         Ok(_) => {
             h.fails = 0;

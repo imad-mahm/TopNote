@@ -304,6 +304,7 @@ async fn poll_once(app: &AppHandle, st: &Arc<AppState>) -> Duration {
 ///   (playback moved to another device, a song liked elsewhere).
 /// - Spotify desktop on this PC announces changes through Windows, which triggers an immediate poll.
 /// - Otherwise (phone, speaker...) poll briskly.
+///
 /// While playing, always look again right after the song should have ended.
 fn poll_interval(st: &AppState, hidden: bool, playing: bool, in_app: bool, remaining_ms: u64) -> Duration {
     let sdk_live = in_app && SDK_STATE_AT.load(Ordering::Relaxed) > 0;
@@ -756,5 +757,26 @@ mod tests {
         assert_eq!(p.volume, Some(55));
         assert_eq!(p.repeat, "track");
         assert!(p.is_playing);
+    }
+
+    #[test]
+    fn parses_episode_and_nothing_playing() {
+        let ep = parse_player(&json!({"currently_playing_type": "episode",
+            "item": {"type": "episode", "id": "e1", "name": "Pod", "duration_ms": 1000, "show": {"name": "Show"}}}));
+        assert_eq!(ep.kind, "episode");
+        let none = parse_player(&json!({}));
+        assert!(none.track_id.is_none());
+        assert!(!none.is_playing);
+    }
+
+    #[test]
+    fn media_key_commands() {
+        let cur = PlaybackState { shuffle: true, repeat: "track".into(), ..parse_player(&json!({})) };
+        assert!(matches!(smtc_command("next", &cur, None), Some(smtc::Command::Next)));
+        assert!(matches!(smtc_command("shuffle", &cur, None), Some(smtc::Command::Shuffle(false))));
+        assert!(matches!(smtc_command("seek", &cur, Some(5)), Some(smtc::Command::Seek(5))));
+        assert!(smtc_command("seek", &cur, None).is_none());
+        assert!(smtc_command("like", &cur, None).is_none());
+        assert_eq!([next_repeat("off"), next_repeat("context"), next_repeat("track")], ["context", "track", "off"]);
     }
 }
