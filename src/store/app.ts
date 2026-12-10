@@ -265,6 +265,7 @@ export async function boot() {
   syncMaximized();
   await win.onResized(syncMaximized);
   await on<null>("ui://toggleView", () => {
+    if (win.label !== "main") return;
     const s = get().settings;
     if (s) updateSettings({ view: s.view === "lyrics" ? "artwork" : "lyrics" });
   });

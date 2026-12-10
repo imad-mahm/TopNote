@@ -82,6 +82,21 @@ export type Settings = {
   recordStats: boolean;
   inAppPlayback: boolean;
   alwaysOnTop: boolean;
+  saverAuto: boolean;
+  saverDelaySecs: number;
+  saverControlsSecs: number;
+  saverDefaultView: "last" | "lyrics" | "album";
+  saverView: "lyrics" | "album";
+  saverStyle: "constellation";
+  saverTextScale: number;
+  saverGlow: boolean;
+  saverGlowThickness: number;
+  saverGlowSpread: number;
+  saverBeatSync: boolean;
+  /** fixed glow colour, "" = from the artwork */
+  saverGlowColor: string;
+  /** monitor names showing the screensaver, [] = primary */
+  saverDisplays: string[];
 };
 
 export type Theme = "glass" | "dark" | "light" | "contrast" | "songColor" | "songCover";
@@ -174,6 +189,9 @@ export const api = {
   listeningStats: () => invoke<ListeningStats>("listening_stats"),
   resetStats: () => invoke<void>("reset_stats"),
   showSpotify: () => invoke<void>("show_spotify"),
+  saverOpen: () => invoke<void>("saver_open"),
+  saverExit: () => invoke<void>("saver_exit"),
+  saverInfo: () => invoke<{ supported: boolean; inactivityLimitSecs: number | null }>("saver_info"),
 };
 
 export function on<T>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> {

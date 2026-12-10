@@ -66,8 +66,17 @@ fn apply_settings(app: &AppHandle, st: &AppState, new: Settings) -> Result<Setti
     if serde_json::to_value(&old.shortcuts).ok() != serde_json::to_value(&new.shortcuts).ok() {
         window::register_shortcuts(app, st);
     }
+    window::sync_tray(app, &new);
     let _ = app.emit("settings://changed", &new);
     Ok(new)
+}
+
+/// Merge a settings patch from Rust (tray menu) and apply it like the frontend does.
+pub fn patch_settings(app: &AppHandle, patch: Value) {
+    let st = app.state::<Arc<AppState>>();
+    if let Ok(m) = settings::merge(&st.settings(), &patch) {
+        let _ = apply_settings(app, &st, m);
+    }
 }
 
 /// Shortcut offset nudges apply to the current song (remembered per track); global offset otherwise.
@@ -309,4 +318,36 @@ pub fn listening_stats(st: St) -> crate::stats::ListeningStats {
 pub fn reset_stats(st: St) {
     *st.listen.lock().unwrap() = None;
     crate::stats::reset(&st.lyrics.cache.lock().unwrap());
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaverInfo {
+    supported: bool,
+    /// A Group Policy machine inactivity limit (seconds): Windows locks after it no matter what.
+    inactivity_limit_secs: Option<u32>,
+}
+
+#[tauri::command]
+pub fn saver_open(app: AppHandle) {
+    #[cfg(windows)]
+    crate::saver::open(&app, false);
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+#[tauri::command]
+pub fn saver_exit(app: AppHandle) {
+    #[cfg(windows)]
+    crate::saver::exit_by_user(&app);
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+#[tauri::command]
+pub fn saver_info() -> SaverInfo {
+    #[cfg(windows)]
+    return SaverInfo { supported: true, inactivity_limit_secs: crate::saver::inactivity_limit_secs() };
+    #[cfg(not(windows))]
+    SaverInfo { supported: false, inactivity_limit_secs: None }
 }

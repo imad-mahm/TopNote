@@ -39,6 +39,14 @@ It's built around the lyrics: it pulls them from Spotify, Musixmatch or LRCLIB, 
 - **Taskbar thumbnail buttons** *(Windows only)*. Previous, play/pause and next appear right in the taskbar preview, and the window title shows *Song · Artist*.
 - **Windows media flyout** *(Windows only)*. When TopNote's own player is playing, the media controls above Wi-Fi and Bluetooth show the song, artist and artwork under TopNote's name, and their buttons work.
 
+### 🌙 Late Night screensaver *(Windows only)*
+- **Turn on "Auto screensaver" in Settings → Screensaver or in the tray menu.** While Spotify plays and the PC sits idle (1 minute by default), TopNote covers the screen instead of Windows' own screen timeout, screensaver and lock.
+- **Lyrics view:** a clock, with the lyrics drawn as a **constellation** that builds one word at a time in sync with the vocals.
+- **Album view:** the cover, large, with playback controls. Click anywhere to switch views.
+- **Edge glow** in the colours of the current cover. It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
+- **Space** plays/pauses, **← →** skip, **Esc** or any other key exits. If the screensaver opened by itself, exiting locks Windows, just like Windows' own screensaver with "On resume, display logon screen". When the music stops, it closes after a minute and Windows' normal timeout and lock take over again.
+- **Choose which displays** show it; the others go black. `topnote.exe --screensaver` starts it from a shortcut.
+
 ### 🎨 Make it yours
 - **Themes:** Glass, Dark, Light, High contrast, plus two that change with every song:
   - **Song colour** paints the whole window in the album art's palette.

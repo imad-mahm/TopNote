@@ -4,6 +4,8 @@ mod error;
 mod logfile;
 mod lyrics;
 mod playback;
+#[cfg(windows)]
+mod saver;
 mod secrets;
 mod settings;
 mod state;
@@ -70,7 +72,15 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     prefer_x11();
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // `topnote.exe --screensaver` (e.g. from a shortcut) starts the screensaver in the running app
+            #[cfg(windows)]
+            if args.iter().any(|a| a == "--screensaver") {
+                return saver::open(app, false);
+            }
+            let _ = args;
+            window::show(app)
+        }))
         .plugin(window_state_plugin())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
@@ -124,6 +134,8 @@ pub fn run() {
             #[cfg(windows)]
             media_session::install(&handle);
             window::register_shortcuts(&handle, &st);
+            #[cfg(windows)]
+            saver::spawn(handle.clone(), st.clone());
             playback::smtc::spawn(st.clone());
             playback::spawn(handle, st);
             Ok(())
@@ -166,6 +178,9 @@ pub fn run() {
             commands::player_token,
             commands::player_event,
             commands::show_spotify,
+            commands::saver_open,
+            commands::saver_exit,
+            commands::saver_info,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

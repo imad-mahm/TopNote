@@ -1,5 +1,6 @@
 /** Colours derived from artwork: a vivid accent plus a deep background pair for the "song colour" theme. */
-export type Palette = { accent: string | null; bg: string; bg2: string };
+/** `glow`: two vivid colours for the screensaver's edge glow. */
+export type Palette = { accent: string | null; bg: string; bg2: string; glow: [string, string] };
 const cache = new Map<string, Palette>();
 
 export async function accentFromImage(url: string): Promise<string | null> {
@@ -42,11 +43,13 @@ export async function paletteFromImage(url: string): Promise<Palette | null> {
     const grey = best.score < 2;
     const sat = Math.round(Math.max(55, best.s * 100));
     const out: Palette = grey
-      ? { accent: null, bg: "hsl(0 0% 14%)", bg2: "hsl(0 0% 8%)" }
+      ? { accent: null, bg: "hsl(0 0% 14%)", bg2: "hsl(0 0% 8%)", glow: ["hsl(0 0% 78%)", "hsl(0 0% 52%)"] }
       : {
           accent: `hsl(${best.h} ${sat}% 72%)`,
           bg: `hsl(${best.h} ${Math.min(70, sat)}% 22%)`,
           bg2: `hsl(${alt.h} ${Math.min(60, sat)}% 11%)`,
+          // dull covers get boosted: the glow is the only colour on a black screen
+          glow: [`hsl(${best.h} ${Math.max(75, sat)}% 58%)`, `hsl(${alt.h} ${Math.max(70, sat)}% 55%)`],
         };
     cache.set(url, out);
     return out;

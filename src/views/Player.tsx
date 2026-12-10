@@ -25,7 +25,7 @@ export const FONTS: Record<Settings["lyricFont"], string> = {
   rounded: `"Arial Rounded MT Bold", "Varela Round", Nunito, "Segoe UI", sans-serif`,
 };
 
-function usePalette(): Palette | null {
+export function usePalette(): Palette | null {
   const art = useApp((st) => st.playback?.artUrl ?? null);
   const [pal, setPal] = useState<Palette | null>(null);
   useEffect(() => {

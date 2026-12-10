@@ -1,10 +1,10 @@
 import { canPlayInApp, credentialStore, isWindows } from "../lib/platform";
 import { useEffect, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { availableMonitors, getCurrentWindow, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
 import { api, type CacheStats, type ListeningStats, type ProviderHealth, type Settings as S, type Theme } from "../lib/ipc";
 import { refreshAuth, toast, updateSettings, useApp } from "../store/app";
 
-const TABS = ["Account", "Lyrics", "Appearance", "Behaviour", "Advanced", "Diagnostics"] as const;
+const TABS = ["Account", "Lyrics", "Appearance", "Behaviour", ...(isWindows ? (["Screensaver"] as const) : []), "Advanced", "Diagnostics"] as const;
 type Tab = (typeof TABS)[number];
 const LABEL: Record<string, string> = { spotify: "Spotify", musixmatch: "Musixmatch", lrclib: "LRCLIB" };
 
@@ -47,6 +47,7 @@ export function Settings() {
         {tab === "Lyrics" && <LyricsTab s={s} />}
         {tab === "Appearance" && <Appearance s={s} />}
         {tab === "Behaviour" && <Behaviour s={s} />}
+        {tab === "Screensaver" && <ScreensaverTab s={s} />}
         {tab === "Advanced" && <Advanced s={s} />}
         {tab === "Diagnostics" && <Diagnostics />}
       </section>
@@ -336,6 +337,84 @@ function Appearance({ s }: { s: S }) {
       <Field label="Thin progress line when controls are hidden">
         <input type="checkbox" checked={s.miniProgress} onChange={(e) => updateSettings({ miniProgress: e.target.checked })} />
       </Field>
+    </>
+  );
+}
+
+function ScreensaverTab({ s }: { s: S }) {
+  const [limit, setLimit] = useState<number | null>(null);
+  const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [primary, setPrimary] = useState<string | null>(null);
+  useEffect(() => {
+    api.saverInfo().then((i) => setLimit(i.inactivityLimitSecs), () => {});
+    availableMonitors().then(setMonitors, () => {});
+    primaryMonitor().then((m) => setPrimary(m?.name ?? null), () => {});
+  }, []);
+  const shown = (n: string | null) => (s.saverDisplays.length ? s.saverDisplays.includes(n ?? "") : n === primary);
+  const toggleDisplay = (n: string | null, on: boolean) => {
+    if (!n) return;
+    const cur = s.saverDisplays.length ? s.saverDisplays : primary ? [primary] : [];
+    updateSettings({ saverDisplays: on ? [...cur, n] : cur.filter((x) => x !== n) });
+  };
+  const num = (k: keyof S, v: string) => updateSettings({ [k]: +v } as Partial<S>);
+  return (
+    <>
+      <Field label="Auto screensaver while music plays" hint="Opens after the idle delay while Spotify plays, and keeps Windows' own screen timeout, screensaver and lock away until the music stops. Exiting a screensaver that opened by itself locks Windows.">
+        <input type="checkbox" checked={s.saverAuto} onChange={(e) => updateSettings({ saverAuto: e.target.checked })} />
+        <button className="pill" onClick={() => api.saverOpen()}>Start now</button>
+      </Field>
+      {limit != null && (
+        <p className="bad">This PC has a Group Policy inactivity limit ({Math.round(limit / 60)} min). Windows will lock after it even while music plays.</p>
+      )}
+      <Field label={`Idle delay: ${Math.round(s.saverDelaySecs / 60 * 10) / 10} min`}>
+        <input type="range" min={30} max={1800} step={30} value={s.saverDelaySecs} onChange={(e) => num("saverDelaySecs", e.target.value)} />
+      </Field>
+      <Field label={`Hide controls after: ${s.saverControlsSecs} s`}>
+        <input type="range" min={2} max={20} step={1} value={s.saverControlsSecs} onChange={(e) => num("saverControlsSecs", e.target.value)} />
+      </Field>
+      <Field label="Opens in">
+        <select value={s.saverDefaultView} onChange={(e) => updateSettings({ saverDefaultView: e.target.value as S["saverDefaultView"] })}>
+          <option value="last">Last used view</option>
+          <option value="lyrics">Lyrics</option>
+          <option value="album">Album</option>
+        </select>
+      </Field>
+      <Field label="Lyric style" hint="Font and provider order are shared with the main window (Appearance, Lyrics).">
+        <select value={s.saverStyle} onChange={(e) => updateSettings({ saverStyle: e.target.value as S["saverStyle"] })}>
+          <option value="constellation">Constellation</option>
+        </select>
+      </Field>
+      <Field label={`Text size: ${Math.round(s.saverTextScale * 100)}%`}>
+        <input type="range" min={0.6} max={2} step={0.05} value={s.saverTextScale} onChange={(e) => num("saverTextScale", e.target.value)} />
+      </Field>
+      <Field label="Edge glow">
+        <input type="checkbox" checked={s.saverGlow} onChange={(e) => updateSettings({ saverGlow: e.target.checked })} />
+      </Field>
+      {s.saverGlow && (
+        <>
+          <Field label={`Glow thickness: ${s.saverGlowThickness} px`}>
+            <input type="range" min={0} max={160} step={5} value={s.saverGlowThickness} onChange={(e) => num("saverGlowThickness", e.target.value)} />
+          </Field>
+          <Field label={`Glow spread: ${s.saverGlowSpread} px`}>
+            <input type="range" min={20} max={400} step={10} value={s.saverGlowSpread} onChange={(e) => num("saverGlowSpread", e.target.value)} />
+          </Field>
+          <Field label="Pulse with the music" hint="Listens to what the PC plays (never the microphone). Off: a slow breathing glow.">
+            <input type="checkbox" checked={s.saverBeatSync} onChange={(e) => updateSettings({ saverBeatSync: e.target.checked })} />
+          </Field>
+          <Field label="Glow colour">
+            <select value={s.saverGlowColor ? "fixed" : "artwork"} onChange={(e) => updateSettings({ saverGlowColor: e.target.value === "fixed" ? "#ff5fa2" : "" })}>
+              <option value="artwork">From artwork</option>
+              <option value="fixed">Fixed</option>
+            </select>
+            {s.saverGlowColor && <input type="color" value={s.saverGlowColor} onChange={(e) => updateSettings({ saverGlowColor: e.target.value })} />}
+          </Field>
+        </>
+      )}
+      {monitors.map((m, i) => (
+        <Field key={m.name ?? i} label={`Show on display ${i + 1} (${m.size.width}×${m.size.height})`} hint={i === monitors.length - 1 ? "Other displays go black." : undefined}>
+          <input type="checkbox" checked={shown(m.name)} onChange={(e) => toggleDisplay(m.name, e.target.checked)} />
+        </Field>
+      ))}
     </>
   );
 }

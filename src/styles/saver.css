@@ -1,0 +1,95 @@
+/* "Late Night" screensaver: black, the only colour from the glow, the cover and the active star. */
+@property --g1 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --g2 { syntax: "<color>"; inherits: true; initial-value: #000; }
+
+html.is-saver, html.is-saver body { background: #000; overflow: hidden; }
+
+.saver {
+  position: fixed; inset: 0; background: #000; color: #f4efe6; user-select: none; cursor: default;
+  transition: --g1 1s ease, --g2 1s ease;
+}
+.saver.is-idle, .saver.is-idle * { cursor: none !important; }
+.sv-fade { transition: opacity .5s ease-in-out; }
+.saver.is-idle .sv-fade { opacity: 0; pointer-events: none; }
+
+.sv-view { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease-in-out; pointer-events: none; }
+.sv-view.show { opacity: 1; pointer-events: auto; }
+
+/* edge glow: a slowly turning two-colour gradient, masked to a soft band along the four edges */
+.sv-glow { position: absolute; inset: 0; pointer-events: none; z-index: 0; --beat: 0; }
+.sv-glow-layer {
+  position: absolute; inset: 0; overflow: hidden; --t: var(--glow-t); --s: var(--glow-s);
+  -webkit-mask:
+    linear-gradient(to right, #000 0, #000 var(--t), transparent calc(var(--t) + var(--s)), transparent calc(100% - var(--t) - var(--s)), #000 calc(100% - var(--t)), #000 100%),
+    linear-gradient(to bottom, #000 0, #000 var(--t), transparent calc(var(--t) + var(--s)), transparent calc(100% - var(--t) - var(--s)), #000 calc(100% - var(--t)), #000 100%);
+  opacity: .6;
+}
+.sv-glow-layer.thick { --t: calc(var(--glow-t) * 1.6); --s: calc(var(--glow-s) * 1.3); opacity: .15; animation: sv-breathe 7s ease-in-out infinite; }
+.sv-glow.beat .sv-glow-layer.thick { animation: none; opacity: calc(.12 + .6 * var(--beat)); transition: opacity 90ms linear; }
+.sv-glow.beat .sv-glow-layer:not(.thick) { opacity: calc(.5 + .3 * var(--beat)); transition: opacity 90ms linear; }
+.sv-glow-spin {
+  position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax;
+  background: conic-gradient(var(--g1), color-mix(in srgb, var(--g2) 55%, transparent), var(--g2), color-mix(in srgb, var(--g1) 35%, transparent), var(--g1));
+  animation: sv-spin 48s linear infinite;
+}
+@keyframes sv-spin { to { transform: rotate(360deg); } }
+@keyframes sv-breathe { 50% { opacity: .5; } }
+
+/* clock */
+.sv-clock { position: absolute; top: 7vh; left: 0; right: 0; text-align: center; color: #c9c9c9; }
+.sv-date { font-size: clamp(13px, 1.4vw, 20px); color: #8a8a8a; letter-spacing: .02em; }
+.sv-time { font-size: clamp(64px, 9vw, 150px); font-weight: 200; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+
+/* constellation */
+.constellation { position: absolute; inset: 0; overflow: visible; font-family: var(--lyric-font); }
+.constellation.leaving { opacity: 0; transition: opacity .4s ease; }
+.c-edge { stroke: rgba(220, 220, 220, .42); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; animation: c-draw .3s ease-out forwards; }
+.c-star { fill: #d8d8d8; transform-box: fill-box; transform-origin: center; animation: c-pop .25s ease-out both; }
+.c-star.on { fill: #fff8ec; filter: drop-shadow(0 0 6px var(--g1)); }
+.c-halo { fill: var(--g1); opacity: .35; filter: blur(8px); transform-box: fill-box; transform-origin: center; animation: c-pulse 1.4s ease-in-out infinite; }
+.c-word { fill: #8d8d8d; font-weight: 500; }
+.c-word.on { fill: #f6efe2; font-weight: 800; letter-spacing: -.01em; transform-box: fill-box; transform-origin: left center; animation: c-word .28s ease-out both; }
+@keyframes c-draw { to { stroke-dashoffset: 0; } }
+@keyframes c-pop { from { transform: scale(0); opacity: 0; } }
+@keyframes c-word { from { transform: scale(.9); opacity: 0; } }
+@keyframes c-pulse { 50% { transform: scale(1.35); opacity: .6; } }
+
+/* album */
+.sv-album { --cover: min(44vh, 40vw); }
+.sv-cover, .sv-bleed {
+  position: absolute; left: 50%; top: 50%; width: var(--cover); height: var(--cover); object-fit: cover;
+  transition: transform .55s ease-in-out, opacity .55s ease-in-out;
+}
+.sv-cover { border-radius: 18px; background: #151515; transform: translate(-50%, -50%) scale(1.45); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); z-index: 1; }
+.sv-bleed { filter: blur(70px) saturate(1.4); transform: translate(-50%, -50%) scale(2.1); opacity: .65; }
+.saver.is-active .sv-cover { transform: translate(-50%, calc(-50% - 11vh)) scale(1); }
+.saver.is-active .sv-bleed { transform: translate(-50%, calc(-50% - 11vh)) scale(1.4); opacity: .4; }
+.sv-info { position: absolute; left: 0; right: 0; top: calc(50% - 11vh + var(--cover) / 2 + 28px); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 2; }
+.sv-title { font-size: clamp(18px, 2vw, 30px); font-weight: 750; color: #fff; text-align: center; max-width: 80vw; }
+.sv-artist { font-size: clamp(13px, 1.3vw, 19px); color: #9a9a9a; margin-bottom: 10px; }
+.sv-pill { margin-top: 12px; padding: 6px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .06); color: #ddd; font: inherit; font-size: 12px; cursor: pointer; }
+.sv-pill:disabled { opacity: .5; cursor: default; }
+
+/* controls */
+.sv-transport { display: flex; align-items: center; gap: 14px; }
+.sv-btn {
+  width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: rgba(255, 255, 255, .08); color: #e8e8e8; font: inherit; font-size: 18px; transition: background .2s, transform .15s;
+}
+.sv-btn:hover { background: rgba(255, 255, 255, .16); }
+.sv-btn:active { transform: scale(.94); }
+.sv-btn.on { color: var(--g1); }
+.sv-btn.big { width: 62px; height: 62px; background: #f4efe6; color: #000; }
+.sv-btn.small { width: 34px; height: 34px; font-size: 16px; }
+.sv-bar { position: absolute; left: 0; right: 0; bottom: 4vh; display: flex; flex-direction: column; align-items: center; gap: 14px; z-index: 3; }
+.sv-row { display: flex; align-items: center; gap: 10px; }
+.sv-offset { min-width: 52px; text-align: center; font-size: 12px; color: #9a9a9a; font-variant-numeric: tabular-nums; }
+.sv-hint { font-size: 11px; color: #5e5e5e; }
+
+/* Windows "Animation effects" off: simple fades only */
+@media (prefers-reduced-motion: reduce) {
+  .sv-glow-spin, .c-halo, .sv-glow-layer.thick { animation: none; }
+  .c-star, .c-word.on { animation: none; }
+  .c-edge { animation: none; stroke-dashoffset: 0; }
+  .sv-cover, .sv-bleed { transition: opacity .3s; }
+}

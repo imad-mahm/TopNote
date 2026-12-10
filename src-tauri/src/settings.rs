@@ -77,6 +77,27 @@ pub struct Settings {
     pub in_app_playback: bool,
     /// Keep the main window above other windows (the pin in the title bar).
     pub always_on_top: bool,
+    /// Screensaver (Windows): open while music plays and the PC is idle, and keep Windows' own timeout away.
+    pub saver_auto: bool,
+    pub saver_delay_secs: u64,
+    /// Seconds without input before the screensaver's controls fade out.
+    pub saver_controls_secs: u64,
+    /// "last" | "lyrics" | "album"
+    pub saver_default_view: String,
+    /// The view used last ("lyrics" | "album").
+    pub saver_view: String,
+    /// Lyric style: "constellation"
+    pub saver_style: String,
+    pub saver_text_scale: f64,
+    pub saver_glow: bool,
+    pub saver_glow_thickness: f64,
+    pub saver_glow_spread: f64,
+    /// Glow follows the music's bass (WASAPI loopback); otherwise it breathes slowly.
+    pub saver_beat_sync: bool,
+    /// Fixed glow colour; empty = from the artwork.
+    pub saver_glow_color: String,
+    /// Monitor names that show the screensaver (others go black); empty = primary display.
+    pub saver_displays: Vec<String>,
 }
 
 impl Default for Settings {
@@ -114,6 +135,19 @@ impl Default for Settings {
             record_stats: true,
             in_app_playback: false,
             always_on_top: true,
+            saver_auto: false,
+            saver_delay_secs: 60,
+            saver_controls_secs: 5,
+            saver_default_view: "last".into(),
+            saver_view: "lyrics".into(),
+            saver_style: "constellation".into(),
+            saver_text_scale: 1.0,
+            saver_glow: true,
+            saver_glow_thickness: 20.0,
+            saver_glow_spread: 100.0,
+            saver_beat_sync: true,
+            saver_glow_color: String::new(),
+            saver_displays: vec![],
         }
     }
 }

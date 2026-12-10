@@ -24,6 +24,95 @@ pub fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
 
 pub struct TrayState {
     pub click_through: CheckMenuItem<Wry>,
+    saver_auto: Option<CheckMenuItem<Wry>>,
+    saver_delays: Vec<(u64, CheckMenuItem<Wry>)>,
+    saver_displays: Vec<(String, CheckMenuItem<Wry>)>,
+}
+
+const SAVER_DELAYS: [u64; 5] = [60, 120, 300, 600, 900];
+
+/// Keep the tray's screensaver check marks in step with the settings.
+pub fn sync_tray(app: &AppHandle, s: &crate::settings::Settings) {
+    let Some(t) = app.try_state::<TrayState>() else { return };
+    if let Some(a) = &t.saver_auto {
+        let _ = a.set_checked(s.saver_auto);
+    }
+    for (secs, item) in &t.saver_delays {
+        let _ = item.set_checked(*secs == s.saver_delay_secs);
+    }
+    let primary = app.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+    for (name, item) in &t.saver_displays {
+        let on = if s.saver_displays.is_empty() { Some(name) == primary.as_ref() } else { s.saver_displays.contains(name) };
+        let _ = item.set_checked(on);
+    }
+}
+
+#[cfg(windows)]
+type SaverMenu = (tauri::menu::Submenu<Wry>, CheckMenuItem<Wry>, Vec<(u64, CheckMenuItem<Wry>)>, Vec<(String, CheckMenuItem<Wry>)>);
+
+#[cfg(windows)]
+fn saver_menu(app: &AppHandle) -> tauri::Result<SaverMenu> {
+    use tauri::menu::Submenu;
+    let start = MenuItem::with_id(app, "saver:start", "Start screensaver now", true, None::<&str>)?;
+    let auto = CheckMenuItem::with_id(app, "saver:auto", "Auto screensaver while music plays", true, false, None::<&str>)?;
+    let delays: Vec<_> = SAVER_DELAYS
+        .iter()
+        .filter_map(|s| {
+            let label = format!("{} min", s / 60);
+            CheckMenuItem::with_id(app, format!("saver:delay:{s}"), label, true, false, None::<&str>).ok().map(|i| (*s, i))
+        })
+        .collect();
+    let delay = Submenu::with_id(app, "saver:delays", "Idle delay", true)?;
+    for (_, i) in &delays {
+        delay.append(i)?;
+    }
+    let displays: Vec<_> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| {
+            let name = m.name()?.clone();
+            let label = format!("Display {} ({}×{})", i + 1, m.size().width, m.size().height);
+            CheckMenuItem::with_id(app, format!("saver:display:{name}"), label, true, false, None::<&str>).ok().map(|c| (name, c))
+        })
+        .collect();
+    let disp = Submenu::with_id(app, "saver:displays", "Displays", true)?;
+    for (_, i) in &displays {
+        disp.append(i)?;
+    }
+    let menu = Submenu::with_id_and_items(app, "saver", "Screensaver", true, &[&start, &auto, &delay, &disp])?;
+    Ok((menu, auto, delays, displays))
+}
+
+fn on_saver_menu(app: &AppHandle, id: &str) {
+    let st = app.state::<Arc<AppState>>();
+    let s = st.settings();
+    let patch = if id == "saver:start" {
+        #[cfg(windows)]
+        crate::saver::open(app, false);
+        return;
+    } else if id == "saver:auto" {
+        serde_json::json!({ "saverAuto": !s.saver_auto })
+    } else if let Some(secs) = id.strip_prefix("saver:delay:").and_then(|v| v.parse::<u64>().ok()) {
+        serde_json::json!({ "saverDelaySecs": secs })
+    } else if let Some(name) = id.strip_prefix("saver:display:") {
+        let primary = app.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+        let mut list = s.saver_displays.clone();
+        if list.is_empty() {
+            list.extend(primary);
+        }
+        if let Some(i) = list.iter().position(|n| n == name) {
+            list.remove(i);
+        } else {
+            list.push(name.to_string());
+        }
+        serde_json::json!({ "saverDisplays": list })
+    } else {
+        return;
+    };
+    crate::commands::patch_settings(app, patch);
+    sync_tray(app, &st.settings()); // a check item flips itself on click; put it back if nothing changed
 }
 
 pub fn toggle_visible(app: &AppHandle) {
@@ -255,7 +344,18 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&show, &view, &ct, &sep, &settings, &quit])?;
-    app.manage(TrayState { click_through: ct.clone() });
+    #[allow(unused_mut)]
+    let mut tray = TrayState { click_through: ct.clone(), saver_auto: None, saver_delays: vec![], saver_displays: vec![] };
+    #[cfg(windows)]
+    {
+        let (sub, auto, delays, displays) = saver_menu(app)?;
+        menu.insert(&sub, 3)?;
+        tray.saver_auto = Some(auto);
+        tray.saver_delays = delays;
+        tray.saver_displays = displays;
+    }
+    app.manage(tray);
+    sync_tray(app, &app.state::<Arc<AppState>>().settings());
 
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().unwrap())
@@ -276,6 +376,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = open_settings(app);
             }
             "quit" => app.exit(0),
+            id if id.starts_with("saver:") => on_saver_menu(app, id),
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {

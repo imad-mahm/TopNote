@@ -33,7 +33,8 @@ fn main_hwnd(app: &AppHandle) -> Option<HWND> {
 
 fn wanted(app: &AppHandle) -> bool {
     let st = app.state::<Arc<AppState>>();
-    st.settings().always_on_top && st.window_visible.load(Ordering::Relaxed)
+    // the screensaver covers everything, TopNote's own window included
+    st.settings().always_on_top && st.window_visible.load(Ordering::Relaxed) && !crate::saver::is_open()
 }
 
 /// Puts the main window on top of the topmost band without activating it.
