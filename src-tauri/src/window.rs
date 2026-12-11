@@ -300,10 +300,15 @@ pub fn setup_main(app: &AppHandle, st: Arc<AppState>) {
 
     // Debounced edge snapping: runs ~180ms after the window stops moving.
     let gen = Arc::new(AtomicU64::new(0));
+    let save_gen = Arc::new(AtomicU64::new(0));
     let w2 = w.clone();
     let st2 = st.clone();
     w.on_window_event(move |e| match e {
-        tauri::WindowEvent::Moved(_) => {
+        tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+            save_bounds_soon(&w2, &save_gen);
+            if !matches!(e, tauri::WindowEvent::Moved(_)) {
+                return;
+            }
             if !st2.settings().snap_edges || !snappable(&w2) {
                 return;
             }
@@ -335,6 +340,21 @@ pub fn setup_main(app: &AppHandle, st: Arc<AppState>) {
     });
 
     // Re-raising over fullscreen games / other topmost windows lives in `topmost.rs`.
+}
+
+/// Save the window's size and place ~1 s after it stops changing, not only on a clean exit, which a
+/// crash, a forced kill, the installer or a Windows restart skip (it then came back at an old size).
+/// Never in fullscreen: that would save the screen's size.
+fn save_bounds_soon(w: &WebviewWindow, gen: &Arc<AtomicU64>) {
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+    let my = gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let (gen, w) = (gen.clone(), w.clone());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        if gen.load(Ordering::SeqCst) == my && !w.is_fullscreen().unwrap_or(true) {
+            let _ = w.app_handle().save_window_state(StateFlags::SIZE | StateFlags::POSITION);
+        }
+    });
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
