@@ -3,7 +3,7 @@
 //!
 //! Order: TopNote's own player (Premium, opt-in) → Spotify desktop on this PC, already open or
 //! started in the background with its window hidden.
-use super::{desktop, sdk, smtc, webapi};
+use super::{desktop, sdk, smtc, uses_os_controls, webapi};
 use crate::error::{msg, AppError, Result};
 use crate::{auth, state::AppState};
 use reqwest::Method;
@@ -28,10 +28,6 @@ fn report(app: &AppHandle, phase: &'static str, message: impl Into<String>) {
     let _ = app.emit("launch://status", LaunchStatus { phase, message: message.into() });
 }
 
-fn free(st: &AppState) -> bool {
-    *st.premium.lock().unwrap() == Some(false)
-}
-
 pub async fn start(app: &AppHandle, st: &Arc<AppState>) -> Result<()> {
     if BUSY.swap(true, Ordering::AcqRel) {
         return Ok(()); // already starting; the UI is showing progress
@@ -53,10 +49,14 @@ pub async fn start(app: &AppHandle, st: &Arc<AppState>) -> Result<()> {
 /// for (the note says why, e.g. TopNote's player failed and Spotify took over).
 async fn run(app: &AppHandle, st: &Arc<AppState>) -> Result<Option<String>> {
     report(app, "working", "Looking for a player…");
+    // Android: the Spotify app on this phone, started in the background by a media-button press
+    #[cfg(target_os = "android")]
+    return crate::android::start_spotify(st).await.map(|_| None);
+    #[allow(unreachable_code)]
     let mut note = None;
 
     // 1. TopNote's own player, when the user asked for it.
-    if st.settings().in_app_playback && !free(st) {
+    if st.settings().in_app_playback && !uses_os_controls(st) {
         if auth::has_scope(st, "streaming") == Some(false) {
             log::info!("play: login has no streaming scope, skipping TopNote's player");
             note = Some("Using Spotify: log in again (Settings → Account) to play inside TopNote".to_string());
@@ -77,7 +77,7 @@ async fn run(app: &AppHandle, st: &Arc<AppState>) -> Result<Option<String>> {
     }
 
     // 2. Spotify on this PC: already open (maybe idle), or started in the background.
-    if free(st) && st.smtc.lock().unwrap().is_some() {
+    if uses_os_controls(st) && st.smtc.lock().unwrap().is_some() {
         smtc::command(smtc::Command::Play).await?;
         return Ok(note);
     }
@@ -103,7 +103,7 @@ async fn run(app: &AppHandle, st: &Arc<AppState>) -> Result<Option<String>> {
             report(app, "working", "Waiting for Spotify to connect…");
             connecting = true;
         }
-        if !free(st) {
+        if !uses_os_controls(st) {
             match pick_device(st).await {
                 Ok(Some(id)) => match transfer(st, &id).await {
                     Ok(()) => return finish(launched, note),
@@ -114,7 +114,7 @@ async fn run(app: &AppHandle, st: &Arc<AppState>) -> Result<Option<String>> {
                 Err(e) => log::warn!("device list failed: {e}"),
             }
         }
-        if free(st) && st.smtc.lock().unwrap().is_some() {
+        if uses_os_controls(st) && st.smtc.lock().unwrap().is_some() {
             // let Spotify finish restoring the last track before asking it to play
             tokio::time::sleep(Duration::from_millis(800)).await;
             if smtc::command(smtc::Command::Play).await.is_ok() {

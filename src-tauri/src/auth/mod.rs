@@ -33,7 +33,7 @@ pub fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-pub async fn login(st: &AppState) -> Result<()> {
+pub async fn login(app: &tauri::AppHandle, st: &AppState) -> Result<()> {
     let client_id = st.settings().client_id;
     if client_id.trim().is_empty() {
         return Err(msg("Enter your Spotify Client ID first"));
@@ -54,11 +54,17 @@ pub async fn login(st: &AppState) -> Result<()> {
         .append_pair("code_challenge_method", "S256")
         .append_pair("code_challenge", &challenge(&verifier))
         .append_pair("state", &csrf);
-    tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|e| msg(e.to_string()))?;
+    // through the plugin, not the free fn: that one has no Android/iOS implementation
+    tauri_plugin_opener::OpenerExt::opener(app).open_url(url.as_str(), None::<&str>).map_err(|e| msg(e.to_string()))?;
 
-    let code = tokio::time::timeout(Duration::from_secs(180), wait_for_code(listener, &csrf))
-        .await
-        .map_err(|_| msg("Login timed out"))??;
+    // Android freezes or kills an app in the background, and the browser is in front until Spotify
+    // redirects back: a foreground notification keeps TopNote (and this listener) running meanwhile.
+    #[cfg(target_os = "android")]
+    crate::android::call_bg("keepAlive", serde_json::json!({ "on": true }));
+    let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(listener, &csrf)).await;
+    #[cfg(target_os = "android")]
+    crate::android::call_bg("keepAlive", serde_json::json!({ "on": false }));
+    let code = code.map_err(|_| msg("Login timed out"))??;
 
     let tokens = token_request(
         st,
@@ -78,10 +84,20 @@ pub async fn login(st: &AppState) -> Result<()> {
 async fn wait_for_code(listener: TcpListener, csrf: &str) -> Result<String> {
     loop {
         let (mut sock, _) = listener.accept().await?;
-        let mut buf = vec![0u8; 8192];
-        let n = sock.read(&mut buf).await.unwrap_or(0);
-        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+        // The request line can arrive in pieces, and browsers open sockets early that may never carry a
+        // request (Chrome's preconnect): read until the line is complete, and give up on a silent socket.
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        while !buf.windows(2).any(|w| w == b"\r\n") && buf.len() < 16384 {
+            match tokio::time::timeout(Duration::from_secs(10), sock.read(&mut chunk)).await {
+                Ok(Ok(n)) if n > 0 => buf.extend_from_slice(&chunk[..n]),
+                _ => break,
+            }
+        }
+        let req = String::from_utf8_lossy(&buf).to_string();
         let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+        // the path only: the query holds the authorization code
+        log::info!("login: request for {}", path.split('?').next().unwrap_or_default());
         if !path.starts_with("/callback") {
             let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").await;
             continue;
@@ -95,8 +111,14 @@ async fn wait_for_code(listener: TcpListener, csrf: &str) -> Result<String> {
             (_, Some(_)) => (false, "Login was cancelled."),
             _ => (false, "Login failed."),
         };
+        // Android: a tap on this opens TopNote again (its topnote:// link filter)
+        let back = if cfg!(target_os = "android") {
+            "<p><a href=\"topnote://login\" style=\"color:#8ee6a8;font-weight:600\">Back to TopNote</a></p>"
+        } else {
+            ""
+        };
         let html = format!(
-            "<!doctype html><meta charset=utf-8><title>TopNote</title><body style=\"font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0\"><p>{body}</p>"
+            "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>TopNote</title><body style=\"font:16px system-ui;background:#111;color:#eee;display:grid;place-content:center;text-align:center;height:100vh;margin:0\"><p>{body}</p>{back}"
         );
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",

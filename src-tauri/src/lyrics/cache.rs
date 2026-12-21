@@ -40,6 +40,10 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
          );
          CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id);",
     )?;
+    // 1: LRCLIB came first and gained word timing, so everything found before is looked up again.
+    if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 1 {
+        c.execute_batch("UPDATE lyrics SET fetched_at = 0; PRAGMA user_version = 1;")?;
+    }
     Ok(c)
 }
 
@@ -152,6 +156,27 @@ mod tests {
         assert!(get(&c, "b", 2 * 3600 * 1000).is_some());
         assert!(get(&c, "b", 2 * 24 * 3600 * 1000).is_none());
         assert!(get(&c, "a", 31 * 24 * 3600 * 1000).is_none());
+    }
+    #[test]
+    fn older_caches_expire_once() {
+        let p = std::env::temp_dir().join(format!("topnote-cache-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let now = 100 * 24 * 3600 * 1000;
+        let r = LyricsResult { track_id: "a".into(), lyrics: Some(Lyrics::plain("spotify", "x")), attempts: vec![], cached: false };
+        let c = open(&p).unwrap();
+        put(&c, None, &r, now).unwrap();
+        put_pick(&c, &LyricsResult { track_id: "p".into(), ..r.clone() }, now).unwrap();
+        c.execute_batch("PRAGMA user_version = 0;").unwrap();
+        drop(c);
+        let c = open(&p).unwrap();
+        assert!(get(&c, "a", now).is_none());
+        assert!(get_pick(&c, "p").is_some());
+        put(&c, None, &r, now).unwrap();
+        drop(c);
+        let c = open(&p).unwrap();
+        assert!(get(&c, "a", now).is_some());
+        drop(c);
+        let _ = std::fs::remove_file(&p);
     }
     #[test]
     fn picks_override() {

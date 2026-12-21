@@ -18,9 +18,9 @@
   "overlay": false,
   "overlayBgOpacity": 0.35,
   "providerOrder": [
+    "lrclib",
     "spotify",
-    "musixmatch",
-    "lrclib"
+    "musixmatch"
   ],
   "radius": 12.0,
   "recordStats": true,
@@ -50,7 +50,6 @@
   },
   "skipTaskbar": false,
   "snapEdges": true,
-  "spotifySecretsUrl": "https://raw.githubusercontent.com/Thereallo1026/spotify-secrets/refs/heads/main/secrets/secretDict.json",
   "taskbarButtons": true,
   "textOpacity": 1.0,
   "theme": "glass",

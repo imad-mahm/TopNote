@@ -38,9 +38,9 @@ pub fn live_runner(st: Arc<AppState>) -> Runner {
         Box::pin(async move {
             let s = st.settings();
             match name.as_str() {
-                "spotify" => spotify::fetch(&st.lyrics, &st.http, &meta, &s.spotify_secrets_url).await,
+                "spotify" => spotify::fetch(&st.lyrics, &st.http, &meta).await,
                 "musixmatch" => musixmatch::fetch(&st.lyrics, &st.http, &meta, s.word_sync).await,
-                "lrclib" => lrclib::fetch(&st.http, &meta).await,
+                "lrclib" => lrclib::fetch(&st.http, &meta, s.word_sync).await,
                 other => Err(ProviderError::skip(format!("unknown provider {other}"))),
             }
         }) as BoxFut

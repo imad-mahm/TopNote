@@ -73,7 +73,6 @@ export type Settings = {
   autostart: boolean;
   snapEdges: boolean;
   view: "artwork" | "lyrics";
-  spotifySecretsUrl: string;
   shortcuts: Shortcuts;
   trackOffsets: Record<string, number>;
   translationMode: "off" | "translate" | "romanize" | "both";
@@ -180,6 +179,8 @@ export const api = {
   login: () => invoke<AuthStatus>("login"),
   logout: () => invoke<AuthStatus>("logout"),
   setSpDc: (value: string | null) => invoke<AuthStatus>("set_sp_dc", { value }),
+  /** Android only: Spotify's web login in the app, which reads and saves sp_dc itself. false = backed out. */
+  spDcLogin: () => invoke<boolean>("android_sp_dc"),
   getPlayback: () => invoke<Playback>("get_playback"),
   control: (action: Action, value?: number) => invoke<void>("control", { action, value }),
   getLyrics: (meta: TrackMeta, force = false, provider?: string) =>

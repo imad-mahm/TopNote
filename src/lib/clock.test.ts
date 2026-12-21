@@ -69,7 +69,7 @@ describe("layoutFor", () => {
 });
 
 describe("fitControls", () => {
-  const has = { like: true, volume: true, view: true };
+  const has = { like: true, volume: true, view: true, queue: true };
   it("shows everything when wide", () => {
     expect(fitControls(600, has)).toEqual({ pair: true, queue: true, like: true, volume: true, view: true });
   });
@@ -85,7 +85,7 @@ describe("fitControls", () => {
     expect(narrow.pair || narrow.like || narrow.volume).toBe(false);
   });
   it("respects buttons that don't apply", () => {
-    expect(fitControls(600, { like: false, volume: false, view: false })).toMatchObject({ like: false, volume: false, view: false });
+    expect(fitControls(600, { like: false, volume: false, view: false, queue: true })).toMatchObject({ like: false, volume: false, view: false });
   });
 });
 

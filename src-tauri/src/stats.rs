@@ -58,7 +58,8 @@ pub fn observe(st: &AppState, p: &PlaybackState) {
         track_id,
         title: p.title.clone(),
         artist: p.artists.first().cloned().unwrap_or_default(),
-        art_url: p.art_url.clone(),
+        // a data: URL holds the whole image, too much to store with every play
+        art_url: p.art_url.clone().filter(|u| !u.starts_with("data:")),
         duration_ms: p.duration_ms,
         started_at: now,
         listened_ms: 0,

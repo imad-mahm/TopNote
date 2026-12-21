@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueueDock } from "../lib/hooks";
 import { api, type Settings } from "../lib/ipc";
-import { control, loadLyrics, nudgeTrackOffset, setFullscreen, updateSettings, useApp, usePlayback } from "../store/app";
+import { isAndroid } from "../lib/platform";
+import { control, hasAccount, loadLyrics, nudgeTrackOffset, setFullscreen, updateSettings, useApp, usePlayback } from "../store/app";
 import { useBarFit, useVolume, VolumeSlider } from "./ControlBar";
 import { Heart, Repeat, Shuffle, Volume } from "./Icons";
 
@@ -12,6 +13,7 @@ export function ContextMenu({ x, y, onClose }: { x: number; y: number; onClose: 
   const clickThrough = useApp((st) => st.clickThrough);
   const fullscreen = useApp((st) => st.fullscreen);
   const p = usePlayback();
+  const account = useApp(hasAccount);
   const fit = useBarFit();
   const queue = useQueueDock();
   const vol = useVolume();
@@ -54,7 +56,7 @@ export function ContextMenu({ x, y, onClose }: { x: number; y: number; onClose: 
 
   // Controls the bar had no room for.
   const showPair = !!trackId && !fit.pair;
-  const showLike = isTrack && !fit.like;
+  const showLike = isTrack && account && !fit.like;
   const showVol = !!trackId && vol.available && !fit.volume;
 
   // Without a track, the timing stepper adjusts the global offset instead.
@@ -106,7 +108,7 @@ export function ContextMenu({ x, y, onClose }: { x: number; y: number; onClose: 
           </button>
         ))}
       </div>
-      {!strip && trackId && <Toggle label="Up next queue" on={queue.open} onClick={act(queue.toggle)} />}
+      {!strip && trackId && account && <Toggle label="Up next queue" on={queue.open} onClick={act(queue.toggle)} />}
 
       <div className="menu-label">Lyrics</div>
       <Row label={trackId ? "Song timing" : "Lyric timing"}>
@@ -131,25 +133,30 @@ export function ContextMenu({ x, y, onClose }: { x: number; y: number; onClose: 
 
       <div className="menu-label">Window</div>
       {/* the overlay remembers its own background, so each mode keeps its look */}
-      <Row label="Background">
+      {!isAndroid && <Row label="Background">
         <input
           type="range" min={0} max={1} step={0.05}
           value={s.overlay ? s.overlayBgOpacity : s.bgOpacity}
           title={`${Math.round((s.overlay ? s.overlayBgOpacity : s.bgOpacity) * 100)}%`}
           onChange={(e) => updateSettings(s.overlay ? { overlayBgOpacity: Number(e.target.value) } : { bgOpacity: Number(e.target.value) })}
         />
-      </Row>
+      </Row>}
       <Row label="Text">
         <input type="range" min={0.2} max={1} step={0.05} value={s.textOpacity} title={`${Math.round(s.textOpacity * 100)}%`} onChange={(e) => updateSettings({ textOpacity: Number(e.target.value) })} />
       </Row>
-      <Toggle label="Fullscreen" hint="F11" on={fullscreen} onClick={act(() => setFullscreen(!fullscreen))} />
-      <Toggle label="Always on top" on={s.alwaysOnTop} onClick={act(() => updateSettings({ alwaysOnTop: !s.alwaysOnTop }))} />
-      <Toggle label="Click-through" hint={s.shortcuts.clickThrough} on={clickThrough} onClick={act(() => api.setClickThrough(!clickThrough))} />
+      <Toggle label="Fullscreen" hint={isAndroid ? undefined : "F11"} on={fullscreen} onClick={act(() => setFullscreen(!fullscreen))} />
+      {/* Android: the same setting floats the lyric line over other apps when TopNote is left */}
+      <Toggle label={isAndroid ? "Float over other apps" : "Always on top"} on={s.alwaysOnTop} onClick={act(() => updateSettings({ alwaysOnTop: !s.alwaysOnTop }))} />
+      {isAndroid ? (
+        <button role="menuitem" onClick={act(() => api.saverOpen())}>Late Night</button>
+      ) : (
+        <Toggle label="Click-through" hint={s.shortcuts.clickThrough} on={clickThrough} onClick={act(() => api.setClickThrough(!clickThrough))} />
+      )}
 
       <hr />
       <div className="menu-foot">
         <button onClick={act(() => api.openSettings())}>Settings</button>
-        <button onClick={act(() => api.hideMain())}>Hide</button>
+        {!isAndroid && <button onClick={act(() => api.hideMain())}>Hide</button>}
         <button className="danger" onClick={act(() => api.quit())}>Quit</button>
       </div>
     </div>

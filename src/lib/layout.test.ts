@@ -25,7 +25,7 @@ describe("queueDock", () => {
 });
 
 describe("control bar", () => {
-  const has = { like: true, volume: true, view: true };
+  const has = { like: true, volume: true, view: true, queue: true };
   it("shows everything when there's room", () => {
     expect(fitControls(1000, has)).toEqual({ pair: true, queue: true, like: true, volume: true, view: true });
   });

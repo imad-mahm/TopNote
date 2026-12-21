@@ -4,7 +4,7 @@ use crate::error::{msg, Result};
 use crate::state::AppState;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
 
 /// The Web Playback SDK needs Widevine DRM in the webview. WebView2 has it; WebKitGTK (Linux) doesn't,
 /// so there TopNote plays through Spotify desktop instead.
@@ -46,9 +46,10 @@ pub async fn ensure(app: &AppHandle, st: &Arc<AppState>) -> Result<String> {
             }
         }
     }
+    #[cfg(desktop)] // SUPPORTED is false on mobile, so this is never reached there
     if app.get_webview_window(LABEL).is_none() {
         *st.sdk.lock().unwrap() = SdkState::default();
-        WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#player".into()))
+        tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("index.html#player".into()))
             .title("TopNote Player")
             .visible(false)
             .skip_taskbar(true)

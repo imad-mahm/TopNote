@@ -4,3 +4,5 @@ src-tauri/target/
 src-tauri/gen/
 *.log
 CLAUDE.md
+# The Android app (coming soon)
+Mobile Ver/

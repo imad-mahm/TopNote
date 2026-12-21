@@ -52,6 +52,9 @@ export const useApp = create<AppStore>(() => ({
   update: null,
 }));
 
+/** Likes, the queue and volume go through the Spotify login. Not known yet counts as logged in. */
+export const hasAccount = (st: { auth: AuthStatus | null }) => st.auth?.loggedIn !== false;
+
 /** Global offset + this song's remembered offset. */
 export function effectiveOffset(st: { settings: Settings | null; playback: Playback | null } = useApp.getState()): number {
   const s = st.settings;

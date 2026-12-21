@@ -25,8 +25,6 @@ pub struct LyricsService {
     pub health: Mutex<HashMap<String, Health>>,
     /// (token, expires unix ms)
     pub spotify_token: tokio::sync::Mutex<Option<(String, i64)>>,
-    /// (version, cipher, fetched)
-    pub spotify_secret: tokio::sync::Mutex<Option<(String, Vec<u8>, Instant)>>,
     pub mxm_token: tokio::sync::Mutex<Option<String>>,
     /// Resolutions currently running, so the UI joins a prefetch instead of starting a duplicate.
     pub inflight: Mutex<HashMap<String, std::sync::Arc<tokio::sync::OnceCell<LyricsResult>>>>,
@@ -40,7 +38,6 @@ impl LyricsService {
             cache: Mutex::new(conn),
             health: Mutex::new(HashMap::new()),
             spotify_token: Default::default(),
-            spotify_secret: Default::default(),
             mxm_token: Default::default(),
             inflight: Default::default(),
             prefetched: Default::default(),

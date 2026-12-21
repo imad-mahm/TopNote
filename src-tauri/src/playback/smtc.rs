@@ -1,10 +1,13 @@
 //! The OS media session of Spotify desktop: instant change detection, an offline fallback, and
 //! playback commands that work on Free accounts (the Web API refuses them there).
 //!
-//! Windows reads System Media Transport Controls; Linux reads Spotify's MPRIS interface over D-Bus.
+//! Windows reads System Media Transport Controls; Linux reads Spotify's MPRIS interface over D-Bus;
+//! Android reads Spotify's MediaSession.
 use crate::state::AppState;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+#[cfg(any(windows, target_os = "linux"))]
+use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Default, Debug)]
 pub struct SmtcSnapshot {
@@ -18,14 +21,32 @@ pub struct SmtcSnapshot {
     pub at_ms: i64,
     /// Spotify track id, when the OS media session reports one (MPRIS does).
     pub track_id: Option<String>,
+    /// A web address (MPRIS) or a data: URL (Windows hands over the image itself).
     pub art_url: Option<String>,
+    pub shuffle: Option<bool>,
+    /// "off" | "context" | "track"
+    pub repeat: Option<String>,
+}
+
+impl SmtcSnapshot {
+    /// Changes whenever something other than the position does.
+    #[cfg(any(windows, target_os = "linux"))]
+    fn key(&self) -> String {
+        format!("{:?}", (&self.title, &self.artist, self.playing, self.duration_ms, self.shuffle, &self.repeat))
+    }
+
+    /// Same title, other length: Windows reports the next song's length a moment before its title.
+    #[cfg(windows)]
+    fn between_songs(&self, shown: &Self) -> bool {
+        self.title == shown.title && self.artist == shown.artist && self.duration_ms != shown.duration_ms
+    }
 }
 
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 pub fn spawn(st: Arc<AppState>) {
     std::thread::Builder::new()
         .name("smtc".into())
@@ -33,7 +54,7 @@ pub fn spawn(st: Arc<AppState>) {
         .ok();
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
 pub fn spawn(_st: Arc<AppState>) {}
 
 /// A playback command sent to Spotify through Windows' media controls. This works on Free
@@ -51,28 +72,38 @@ pub enum Command {
     Repeat(String),
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 pub async fn command(cmd: Command) -> crate::error::Result<()> {
     tauri::async_runtime::spawn_blocking(move || imp::command(cmd))
         .await
         .map_err(|e| crate::error::msg(e.to_string()))?
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
 pub async fn command(_cmd: Command) -> crate::error::Result<()> {
     Err(crate::error::msg("Media controls aren't available on this system"))
+}
+
+/// Android: Spotify's MediaSession, read by the Android app (coming soon, not in this repo yet).
+#[cfg(target_os = "android")]
+mod imp {
+    pub use crate::android::media::{command, run};
 }
 
 #[cfg(windows)]
 mod imp {
     use super::*;
     use crate::error::{msg, AppError};
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::time::Instant;
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSession as Session,
+        GlobalSystemMediaTransportControlsSessionMediaProperties as MediaProperties,
         GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     };
     use windows::Media::MediaPlaybackAutoRepeatMode as RepeatMode;
+    use windows::Storage::Streams::DataReader;
 
     fn werr(e: windows::core::Error) -> AppError {
         msg(format!("Windows media controls: {e}"))
@@ -132,22 +163,59 @@ mod imp {
             }
         };
         let mut last_key = String::new();
+        let mut cover = Cover { song: String::new(), since: Instant::now(), url: None };
+        let mut waited = 0;
         loop {
-            let snap = read(&mgr).ok().flatten();
-            let key = snap
-                .as_ref()
-                .map(|s| format!("{}|{}|{}", s.title, s.artist, s.playing))
-                .unwrap_or_default();
+            let snap = read(&mgr, &mut cover).ok().flatten();
+            // keep the old state until the new title is there too, for about a second at most
+            let shown = st.smtc.lock().unwrap().clone();
+            if waited < 3 && snap.as_ref().zip(shown.as_ref()).is_some_and(|(new, old)| new.between_songs(old)) {
+                waited += 1;
+                std::thread::sleep(Duration::from_millis(400));
+                continue;
+            }
+            waited = 0;
+            let key = snap.as_ref().map(SmtcSnapshot::key).unwrap_or_default();
+            *st.smtc.lock().unwrap() = snap;
             if key != last_key {
                 last_key = key;
                 st.poll_now.notify_one();
             }
-            *st.smtc.lock().unwrap() = snap;
             std::thread::sleep(Duration::from_millis(400));
         }
     }
 
-    fn read(mgr: &Manager) -> windows::core::Result<Option<SmtcSnapshot>> {
+    /// The current song's artwork as a data: URL. Windows can still hold the previous song's image when the
+    /// title changes, so it is read again for the first few seconds of a song.
+    struct Cover {
+        song: String,
+        since: Instant,
+        url: Option<String>,
+    }
+
+    impl Cover {
+        fn get(&mut self, song: String, props: &MediaProperties) -> Option<String> {
+            if song != self.song {
+                *self = Cover { song, since: Instant::now(), url: None };
+            }
+            if self.since.elapsed() < Duration::from_secs(4) {
+                self.url = thumbnail(props).ok().or(self.url.take());
+            }
+            self.url.clone()
+        }
+    }
+
+    fn thumbnail(props: &MediaProperties) -> windows::core::Result<String> {
+        let stream = props.Thumbnail()?.OpenReadAsync()?.join()?;
+        let size = stream.Size()?.min(4 << 20) as u32;
+        let reader = DataReader::CreateDataReader(&stream)?;
+        let mut bytes = vec![0; reader.LoadAsync(size)?.join()? as usize];
+        reader.ReadBytes(&mut bytes)?;
+        let kind = if bytes.starts_with(b"\x89PNG") { "png" } else { "jpeg" };
+        Ok(format!("data:image/{kind};base64,{}", STANDARD.encode(bytes)))
+    }
+
+    fn read(mgr: &Manager, cover: &mut Cover) -> windows::core::Result<Option<SmtcSnapshot>> {
         if let Some(s) = find(mgr)? {
             let props = s.TryGetMediaPropertiesAsync()?.join()?;
             let info = s.GetPlaybackInfo()?;
@@ -160,16 +228,31 @@ mod imp {
             if playing && updated > 0 && updated <= now {
                 position_ms += now - updated;
             }
+            let title = props.Title()?.to_string();
+            if title.is_empty() {
+                return Ok(None); // Spotify is still starting
+            }
+            let artist = props.Artist()?.to_string();
+            let art_url = cover.get(format!("{artist}|{title}"), &props);
             return Ok(Some(SmtcSnapshot {
-                title: props.Title()?.to_string(),
-                artist: props.Artist()?.to_string(),
+                title,
+                artist,
                 album: props.AlbumTitle()?.to_string(),
                 playing,
                 position_ms: position_ms.min(duration_ms.max(position_ms)),
                 duration_ms,
                 at_ms: now,
                 track_id: None,
-                art_url: None,
+                art_url,
+                shuffle: info.IsShuffleActive().and_then(|v| v.Value()).ok(),
+                repeat: info.AutoRepeatMode().and_then(|v| v.Value()).ok().map(|m| {
+                    match m {
+                        RepeatMode::Track => "track",
+                        RepeatMode::List => "context",
+                        _ => "off",
+                    }
+                    .into()
+                }),
             }));
         }
         Ok(None)
@@ -288,15 +371,12 @@ mod imp {
                 },
                 None => None,
             };
-            let key = snap
-                .as_ref()
-                .map(|s| format!("{}|{}|{}", s.title, s.artist, s.playing))
-                .unwrap_or_default();
+            let key = snap.as_ref().map(SmtcSnapshot::key).unwrap_or_default();
+            *st.smtc.lock().unwrap() = snap;
             if key != last_key {
                 last_key = key;
                 st.poll_now.notify_one();
             }
-            *st.smtc.lock().unwrap() = snap;
             std::thread::sleep(Duration::from_millis(400));
         }
     }
@@ -368,6 +448,29 @@ mod imp {
             at_ms: now_ms(),
             track_id,
             art_url,
+            shuffle: p.get_property("Shuffle").ok(),
+            repeat: p.get_property::<String>("LoopStatus").ok().map(|s| {
+                match s.as_str() {
+                    "Track" => "track",
+                    "Playlist" => "context",
+                    _ => "off",
+                }
+                .into()
+            }),
         }))
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::SmtcSnapshot;
+
+    #[test]
+    fn waits_for_the_title_after_the_length() {
+        let s = |title: &str, duration_ms| SmtcSnapshot { title: title.into(), duration_ms, ..Default::default() };
+        assert!(s("Old", 205).between_songs(&s("Old", 255)));
+        assert!(!s("New", 205).between_songs(&s("Old", 255)));
+        assert!(!s("Old", 255).between_songs(&s("Old", 255)));
+        assert_ne!(SmtcSnapshot { shuffle: Some(true), ..s("Old", 1) }.key(), s("Old", 1).key());
     }
 }

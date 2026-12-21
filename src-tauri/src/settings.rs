@@ -4,9 +4,6 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-pub const DEFAULT_SECRETS_URL: &str =
-    "https://raw.githubusercontent.com/Thereallo1026/spotify-secrets/refs/heads/main/secrets/secretDict.json";
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Shortcuts {
@@ -51,7 +48,6 @@ pub struct Settings {
     pub snap_edges: bool,
     /// "artwork" | "lyrics"
     pub view: String,
-    pub spotify_secrets_url: String,
     pub shortcuts: Shortcuts,
     /// Per-track lyric offset (ms), added on top of `offset_ms`.
     pub track_offsets: HashMap<String, i64>,
@@ -115,7 +111,7 @@ impl Default for Settings {
         Self {
             client_id: String::new(),
             onboarded: false,
-            provider_order: vec!["spotify".into(), "musixmatch".into(), "lrclib".into()],
+            provider_order: vec!["lrclib".into(), "spotify".into(), "musixmatch".into()],
             offset_ms: 0,
             font_scale: 1.0,
             word_sync: true,
@@ -128,7 +124,6 @@ impl Default for Settings {
             autostart: false,
             snap_edges: true,
             view: "artwork".into(),
-            spotify_secrets_url: DEFAULT_SECRETS_URL.into(),
             shortcuts: Shortcuts::default(),
             track_offsets: HashMap::new(),
             translation_mode: "off".into(),
@@ -182,12 +177,20 @@ pub fn load(dir: &Path) -> Settings {
     s
 }
 
-/// Before 1.3 one `opacity` faded the whole window; it now becomes both the background and text opacity.
+/// Brings settings files of older versions up to date.
 fn migrate(mut v: Value) -> Value {
     if let Some(o) = v.as_object_mut() {
+        // Before 1.3 one `opacity` faded the whole window; it now becomes both the background and text opacity.
         if let Some(old) = o.remove("opacity") {
             o.entry("bgOpacity").or_insert(old.clone());
             o.entry("textOpacity").or_insert(old);
+        }
+        // Up to 1.7 Spotify came first. This key only exists in files from then, so an order the user
+        // chooses later is never touched.
+        if o.remove("spotifySecretsUrl").is_some()
+            && o.get("providerOrder") == Some(&serde_json::json!(["spotify", "musixmatch", "lrclib"]))
+        {
+            o.remove("providerOrder");
         }
     }
     v
@@ -252,6 +255,17 @@ mod tests {
         assert_eq!((s.bg_opacity, s.text_opacity), (0.6, 0.6));
         let s: Settings = serde_json::from_value(migrate(serde_json::json!({"opacity": 0.6, "bgOpacity": 0.0}))).unwrap();
         assert_eq!((s.bg_opacity, s.text_opacity), (0.0, 0.6));
+    }
+
+    #[test]
+    fn old_default_provider_order_migrates_once() {
+        let order = |v| serde_json::from_value::<Settings>(migrate(v)).unwrap().provider_order;
+        let old = ["spotify", "musixmatch", "lrclib"];
+        let custom = ["musixmatch", "spotify", "lrclib"];
+        assert_eq!(order(serde_json::json!({"spotifySecretsUrl": "x", "providerOrder": old})), Settings::default().provider_order);
+        assert_eq!(order(serde_json::json!({"spotifySecretsUrl": "x", "providerOrder": custom})), custom);
+        // chosen by the user in a newer version
+        assert_eq!(order(serde_json::json!({"providerOrder": old})), old);
     }
 
     /// The frontend's tests use these defaults (src/test/settings.default.json), and a frontend test checks

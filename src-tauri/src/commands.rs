@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
 use tauri_plugin_autostart::ManagerExt;
 
 type St<'a> = State<'a, Arc<AppState>>;
@@ -37,15 +38,18 @@ fn apply_settings(app: &AppHandle, st: &AppState, new: Settings) -> Result<Setti
     let old = st.settings();
     settings::save(&st.config_dir, &new)?;
     *st.settings.lock().unwrap() = new.clone();
+    #[cfg(desktop)]
     if old.skip_taskbar != new.skip_taskbar {
         if let Some(w) = window::main_window(app) {
             let _ = w.set_skip_taskbar(new.skip_taskbar);
         }
     }
+    #[cfg(desktop)]
     if old.autostart != new.autostart {
         let al = app.autolaunch();
         let _ = if new.autostart { al.enable() } else { al.disable() };
     }
+    #[cfg(desktop)]
     if old.always_on_top != new.always_on_top {
         if let Some(w) = window::main_window(app) {
             let _ = w.set_always_on_top(new.always_on_top);
@@ -117,7 +121,7 @@ pub fn auth_status(st: St) -> AuthStatus {
 
 #[tauri::command]
 pub async fn login(app: AppHandle, st: St<'_>) -> Result<AuthStatus> {
-    auth::login(&st).await?;
+    auth::login(&app, &st).await?;
     crate::playback::recheck_plan(&st);
     crate::playback::sdk::reset(&app, &st);
     st.poll_now.notify_one();
@@ -330,25 +334,25 @@ pub struct SaverInfo {
 
 #[tauri::command]
 pub fn saver_open(app: AppHandle) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     crate::saver::open(&app, false);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "android")))]
     let _ = app;
 }
 
 #[tauri::command]
 pub fn saver_exit(app: AppHandle) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     crate::saver::exit_by_user(&app);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "android")))]
     let _ = app;
 }
 
 #[tauri::command]
 pub fn saver_info() -> SaverInfo {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     return SaverInfo { supported: true, inactivity_limit_secs: crate::saver::inactivity_limit_secs() };
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "android")))]
     SaverInfo { supported: false, inactivity_limit_secs: None }
 }
 

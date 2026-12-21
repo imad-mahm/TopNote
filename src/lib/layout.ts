@@ -30,7 +30,7 @@ export function queueDock(w: number, h: number): QueueDock {
 
 /** Which control-bar buttons fit at a given window width. Hidden ones move into the ⋯ menu. */
 export type BarFit = { pair: boolean; like: boolean; queue: boolean; volume: boolean; view: boolean };
-export type BarHas = { like: boolean; volume: boolean; view: boolean };
+export type BarHas = { like: boolean; volume: boolean; view: boolean; queue: boolean };
 
 const BAR = { pad: 20, core: 108, pair: 72, btn: 26, gap: 8 } as const;
 /** Least important first. */
@@ -51,7 +51,7 @@ export function barWidth(f: BarFit): number {
 }
 
 export function fitControls(width: number, has: BarHas): BarFit {
-  const f: BarFit = { pair: true, queue: true, like: has.like, volume: has.volume, view: has.view };
+  const f: BarFit = { pair: true, queue: has.queue, like: has.like, volume: has.volume, view: has.view };
   for (const k of DROP) {
     if (barWidth(f) <= width) break;
     f[k] = false;

@@ -1,16 +1,16 @@
 //! Spotify's own lyrics (color-lyrics) using the web player's token, obtained with the
-//! user's `sp_dc` cookie + TOTP. Unofficial: secrets rotate, see `settings.spotify_secrets_url`.
+//! user's `sp_dc` cookie + TOTP. Unofficial and optional: Spotify rotates the secret now and then,
+//! and these lyrics stop until SECRET_* below is updated.
 use super::model::*;
 use super::LyricsService;
 use crate::{secrets, state::USER_AGENT};
 use hmac::{Hmac, Mac};
 use serde_json::Value;
 use sha1::Sha1;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Last-known cipher, used when the remote secrets list can't be fetched.
-const FALLBACK_VERSION: &str = "61";
-const FALLBACK_CIPHER: &[u8] = &[
+const SECRET_VERSION: &str = "61";
+const SECRET_CIPHER: &[u8] = &[
     44, 55, 47, 42, 70, 40, 34, 114, 76, 74, 50, 111, 120, 97, 75, 76, 94, 102, 43, 69, 49, 120, 118, 80, 64, 78,
 ];
 
@@ -33,40 +33,11 @@ pub fn totp(key: &[u8], unix_secs: u64) -> String {
     format!("{:06}", code % 1_000_000)
 }
 
-pub fn parse_secret_dict(v: &Value) -> Option<(String, Vec<u8>)> {
-    v.as_object()?
-        .iter()
-        .filter_map(|(k, arr)| {
-            let ver: u32 = k.parse().ok()?;
-            let bytes: Vec<u8> = arr.as_array()?.iter().filter_map(|b| b.as_u64().map(|n| n as u8)).collect();
-            Some((ver, k.clone(), bytes))
-        })
-        .max_by_key(|(ver, _, _)| *ver)
-        .map(|(_, k, b)| (k, b))
-}
-
-async fn secret(svc: &LyricsService, http: &reqwest::Client, url: &str) -> (String, Vec<u8>) {
-    let mut g = svc.spotify_secret.lock().await;
-    if let Some((ver, bytes, at)) = g.as_ref() {
-        if at.elapsed() < Duration::from_secs(3600) {
-            return (ver.clone(), bytes.clone());
-        }
-    }
-    let fetched = async {
-        let v: Value = http.get(url).timeout(Duration::from_secs(3)).send().await.ok()?.json().await.ok()?;
-        parse_secret_dict(&v)
-    }
-    .await;
-    let (ver, bytes) = fetched.unwrap_or_else(|| (FALLBACK_VERSION.into(), FALLBACK_CIPHER.to_vec()));
-    *g = Some((ver.clone(), bytes.clone(), Instant::now()));
-    (ver, bytes)
-}
-
 fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-async fn access_token(svc: &LyricsService, http: &reqwest::Client, sp_dc: &str, secrets_url: &str) -> PResult<String> {
+async fn access_token(svc: &LyricsService, http: &reqwest::Client, sp_dc: &str) -> PResult<String> {
     let mut g = svc.spotify_token.lock().await;
     let now_ms = (now_secs() * 1000) as i64;
     if let Some((tok, exp)) = g.as_ref() {
@@ -74,8 +45,7 @@ async fn access_token(svc: &LyricsService, http: &reqwest::Client, sp_dc: &str, 
             return Ok(tok.clone());
         }
     }
-    let (ver, cipher) = secret(svc, http, secrets_url).await;
-    let code = totp(&derive_key(&cipher), now_secs());
+    let code = totp(&derive_key(SECRET_CIPHER), now_secs());
     let resp = http
         .get("https://open.spotify.com/api/token")
         .header("User-Agent", USER_AGENT)
@@ -85,13 +55,13 @@ async fn access_token(svc: &LyricsService, http: &reqwest::Client, sp_dc: &str, 
             ("productType", "web-player"),
             ("totp", &code),
             ("totpServer", &code),
-            ("totpVer", &ver),
+            ("totpVer", SECRET_VERSION),
         ])
         .send()
         .await?;
     if !resp.status().is_success() {
         return Err(ProviderError::new(format!(
-            "Spotify web token HTTP {} (secret v{ver} may be outdated)",
+            "Spotify web token HTTP {} (secret v{SECRET_VERSION} may be outdated)",
             resp.status()
         )));
     }
@@ -154,14 +124,14 @@ pub fn parse_color_lyrics(v: &Value, duration_ms: i64) -> Option<Lyrics> {
     })
 }
 
-pub async fn fetch(svc: &LyricsService, http: &reqwest::Client, meta: &TrackMeta, secrets_url: &str) -> PResult<Option<Lyrics>> {
+pub async fn fetch(svc: &LyricsService, http: &reqwest::Client, meta: &TrackMeta) -> PResult<Option<Lyrics>> {
     let Some(id) = meta.spotify_id() else {
         return Err(ProviderError::skip("no Spotify track id"));
     };
     let Some(sp_dc) = secrets::get("sp_dc") else {
         return Err(ProviderError::skip("no sp_dc cookie set"));
     };
-    let tok = access_token(svc, http, &sp_dc, secrets_url).await?;
+    let tok = access_token(svc, http, &sp_dc).await?;
     let resp = http
         .get(format!("https://spclient.wg.spotify.com/color-lyrics/v2/track/{id}"))
         .query(&[("format", "json"), ("vocalRemoval", "false"), ("market", "from_token")])
@@ -193,11 +163,6 @@ mod tests {
         // RFC 6238 SHA1 vector, truncated to 6 digits.
         assert_eq!(totp(b"12345678901234567890", 59), "287082");
         assert_eq!(totp(b"12345678901234567890", 1111111109), "081804");
-    }
-    #[test]
-    fn picks_highest_secret_version() {
-        let v = serde_json::json!({"9": [1,2], "12": [3,4], "10": [5]});
-        assert_eq!(parse_secret_dict(&v), Some(("12".into(), vec![3, 4])));
     }
     #[test]
     fn parses_color_lyrics() {

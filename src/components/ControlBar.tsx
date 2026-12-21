@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueueDock } from "../lib/hooks";
 import { fitControls, sideButtons, type BarFit } from "../lib/layout";
-import { control, updateSettings, useApp, usePlayback } from "../store/app";
+import { control, hasAccount, updateSettings, useApp, usePlayback } from "../store/app";
 import { Heart, ImageIcon, LyricsIcon, More, Next, Pause, Play, Prev, QueueIcon, Repeat, Shuffle, Volume } from "./Icons";
 import { ProgressBar } from "./ProgressBar";
 
@@ -15,9 +15,11 @@ export function useBarFit(): BarFit {
   const w = useQueueDock().stageW; // the bar spans the lyrics column, not a docked queue
   const p = usePlayback();
   const overlay = useApp((s) => s.settings?.overlay ?? false);
+  const account = useApp(hasAccount);
   if (!p || !p.trackId || window.innerHeight < 120) return NONE; // no bar in the strip layout
   return fitControls(w, {
-    like: p.kind === "track",
+    like: p.kind === "track" && account,
+    queue: account,
     volume: p.volume != null && p.supportsVolume,
     view: !overlay,
   });

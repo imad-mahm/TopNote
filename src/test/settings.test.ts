@@ -45,7 +45,6 @@ const KEYS: Record<keyof Settings, true> = {
   shortcuts: true,
   skipTaskbar: true,
   snapEdges: true,
-  spotifySecretsUrl: true,
   taskbarButtons: true,
   textOpacity: true,
   theme: true,

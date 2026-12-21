@@ -120,8 +120,8 @@ pub fn spawn(app: AppHandle, st: Arc<AppState>) {
 pub async fn install(app: &AppHandle, http: &reqwest::Client, u: Update) -> Result<()> {
     #[cfg(not(windows))]
     {
-        let _ = (app, http);
-        tauri_plugin_opener::open_url(&u.page, None::<&str>).map_err(|e| msg(e.to_string()))
+        let _ = http;
+        tauri_plugin_opener::OpenerExt::opener(app).open_url(&u.page, None::<&str>).map_err(|e| msg(e.to_string()))
     }
     #[cfg(windows)]
     {

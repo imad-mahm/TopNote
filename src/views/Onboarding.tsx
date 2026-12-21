@@ -1,13 +1,16 @@
 import { useState } from "react";
-import { canPlayInApp } from "../lib/platform";
+import { canPlayInApp, isAndroid } from "../lib/platform";
 import { api } from "../lib/ipc";
 import { refreshAuth, toast, updateSettings, useApp } from "../store/app";
 import { TitleBar } from "../components/TitleBar";
 
+/** Before the login steps: most people only need the Spotify app. */
+const WELCOME = -1;
+
 export function Onboarding() {
   const s = useApp((st) => st.settings)!;
   const auth = useApp((st) => st.auth);
-  const [step, setStep] = useState(auth?.loggedIn ? 2 : s.clientId ? 1 : 0);
+  const [step, setStep] = useState(auth?.loggedIn ? 2 : s.clientId ? 1 : WELCOME);
   const [clientId, setClientId] = useState(s.clientId);
   // first setup defaults to on; a returning user keeps what they chose
   const [inApp, setInApp] = useState(canPlayInApp && (s.clientId ? s.inAppPlayback : true));
@@ -32,12 +35,27 @@ export function Onboarding() {
       <div className="scrim" />
       <TitleBar />
       <div className="ob-body">
-        <div className="ob-steps">{[0, 1, 2].map((i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
+        {step === WELCOME ? (
+          <>
+            <h2>Welcome to TopNote</h2>
+            <p>Play something in the Spotify app on this {isAndroid ? "phone" : "computer"} and TopNote shows its lyrics. No login needed, Free or Premium.</p>
+            <button className="pill primary" disabled={busy} onClick={() => run(() => updateSettings({ onboarded: true, clientId: "" }))}>
+              Start
+            </button>
+            <p>
+              Logging in to Spotify adds the queue, likes, volume and music playing on your other devices. It takes about
+              5 minutes and a Premium account, and you can do it later in Settings.
+            </p>
+            <button className="pill" onClick={() => setStep(0)}>Log in to Spotify…</button>
+          </>
+        ) : (
+          <div className="ob-steps">{[0, 1, 2].map((i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
+        )}
         {step === 0 && (
           <>
             <h2>Connect a Spotify app</h2>
             <ol>
-              <li>Open <a onClick={() => window.open("https://developer.spotify.com/dashboard")}>developer.spotify.com/dashboard</a> and create an app.</li>
+              <li>With a Premium account, open <a onClick={() => window.open("https://developer.spotify.com/dashboard")}>developer.spotify.com/dashboard</a> and create an app.</li>
               <li>Add the redirect URI <code className="sel">{auth?.redirectUri ?? "http://127.0.0.1:8898/callback"}</code></li>
               <li>Tick <b>Web API</b>{inApp && <> and <b>Web Playback SDK</b></>}, save, and paste the Client ID below.</li>
             </ol>
@@ -61,6 +79,7 @@ export function Onboarding() {
             >
               Continue
             </button>
+            <button className="link" onClick={() => setStep(WELCOME)}>Use TopNote without logging in</button>
           </>
         )}
         {step === 1 && (
@@ -76,10 +95,27 @@ export function Onboarding() {
         {step === 2 && (
           <>
             <h2>Spotify lyrics (optional)</h2>
-            <p>
-              For Spotify's own synced lyrics, paste the <code>sp_dc</code> cookie from open.spotify.com
-              (DevTools → Application → Cookies). Skip to use Musixmatch / LRCLIB.
-            </p>
+            {isAndroid ? (
+              <>
+                <p>
+                  Most songs have lyrics without this. To add Spotify's own, log in to Spotify's website once inside
+                  TopNote; it keeps the <code>sp_dc</code> cookie from that login.
+                </p>
+                <button
+                  className="pill primary"
+                  disabled={busy}
+                  onClick={() => run(async () => { if (await api.spDcLogin()) await updateSettings({ onboarded: true }); })}
+                >
+                  Log in to Spotify
+                </button>
+                <p>Or paste the cookie:</p>
+              </>
+            ) : (
+              <p>
+                Most songs have lyrics without this. To add Spotify's own, paste the <code>sp_dc</code> cookie from
+                open.spotify.com (DevTools → Application → Cookies).
+              </p>
+            )}
             <input type="password" placeholder="sp_dc cookie" value={spdc} onChange={(e) => setSpdc(e.target.value.trim())} />
             <div className="row">
               <button className="pill" disabled={busy} onClick={() => run(() => updateSettings({ onboarded: true }))}>Skip</button>

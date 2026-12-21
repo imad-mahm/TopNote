@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { effectiveOffset, updateSettings, useApp } from "../store/app";
+import { effectiveOffset, hasAccount, updateSettings, useApp } from "../store/app";
 import { estimate } from "./clock";
 import { queueDock, type QueueDock } from "./layout";
 
@@ -84,13 +84,13 @@ export function useQueueDock() {
   const overlay = useApp((s) => s.settings?.overlay ?? false);
   const dockQueue = useApp((s) => s.settings?.dockQueue ?? true);
   const panel = useApp((s) => s.panel);
-  const hasTrack = useApp((s) => !!s.playback?.trackId);
+  const available = useApp((s) => !!s.playback?.trackId && hasAccount(s));
   const base = queueDock(w, h);
   // the lyrics overlay stays minimal: queue only on demand
   const dock = overlay && base.mode !== "none" ? POPUP : base;
   const dockable = dock.mode === "side" || dock.mode === "bottom";
-  const docked = hasTrack && dockable && dockQueue;
-  const popup = hasTrack && dock.mode === "popup" && panel === "queue";
+  const docked = available && dockable && dockQueue;
+  const popup = available && dock.mode === "popup" && panel === "queue";
   const toggle = () => {
     if (dockable) updateSettings({ dockQueue: !dockQueue });
     else useApp.setState({ panel: panel === "queue" ? null : "queue" });

@@ -134,33 +134,40 @@ pub fn parse_player(v: &Value) -> PlaybackState {
 fn from_smtc(st: &AppState, status: &str) -> PlaybackState {
     let prev = st.playback.lock().unwrap().clone();
     match st.smtc.lock().unwrap().clone() {
-        Some(sm) => {
-            let same = prev.title == sm.title;
-            PlaybackState {
-                status: status.into(),
-                kind: "track".into(),
-                track_id: if sm.track_id.is_some() {
-                    sm.track_id.clone()
-                } else if same && prev.track_id.is_some() {
-                    prev.track_id.clone()
-                } else {
-                    Some(format!("smtc:{}|{}", sm.artist, sm.title))
-                },
-                title: sm.title,
-                artists: sm.artist.split(", ").map(String::from).collect(),
-                album: sm.album,
-                art_url: sm.art_url.clone().or(if same { prev.art_url.clone() } else { None }),
-                duration_ms: sm.duration_ms,
-                progress_ms: sm.position_ms,
-                is_playing: sm.playing,
-                liked: same && prev.liked,
-                isrc: if same { prev.isrc.clone() } else { None },
-                source: "smtc".into(),
-                ts: sm.at_ms,
-                ..prev
-            }
-        }
+        Some(sm) => os_state(prev, sm, status),
         None => PlaybackState { status: status.into(), ..Default::default() },
+    }
+}
+
+/// What the OS media session reports, completed with what is already known about the same song.
+fn os_state(prev: PlaybackState, sm: smtc::SmtcSnapshot, status: &str) -> PlaybackState {
+    let same = prev.title == sm.title;
+    // details from the Web API beat the media session's
+    let known = same && prev.source == "webapi";
+    let ad = sm.title == "Advertisement" || (sm.title == "Spotify" && sm.artist.is_empty());
+    PlaybackState {
+        status: status.into(),
+        kind: if ad { "ad" } else { "track" }.into(),
+        // The length is part of the made-up id: Windows can report it a moment after the title, and the
+        // lyrics have to be matched again once it is known.
+        track_id: sm
+            .track_id
+            .or(prev.track_id.filter(|id| same && !id.starts_with("smtc:")))
+            .or(Some(format!("smtc:{}|{}|{}", sm.artist, sm.title, sm.duration_ms / 1000))),
+        title: sm.title,
+        artists: sm.artist.split(", ").map(String::from).collect(),
+        album: sm.album,
+        art_url: if known { prev.art_url.or(sm.art_url) } else { sm.art_url.or(prev.art_url.filter(|_| same)) },
+        duration_ms: sm.duration_ms,
+        progress_ms: sm.position_ms,
+        is_playing: sm.playing,
+        shuffle: sm.shuffle.unwrap_or(prev.shuffle),
+        repeat: sm.repeat.unwrap_or(prev.repeat),
+        liked: same && prev.liked,
+        isrc: prev.isrc.filter(|_| same),
+        source: "smtc".into(),
+        ts: sm.at_ms,
+        ..prev
     }
 }
 
@@ -218,7 +225,15 @@ pub fn spawn(app: AppHandle, st: Arc<AppState>) {
 
 async fn poll_once(app: &AppHandle, st: &Arc<AppState>) -> Duration {
     if !auth::logged_in() {
-        publish(app, st, from_smtc(st, "loggedOut"));
+        // Without a Client ID TopNote is meant to run on the media controls alone; with one, a login is missing.
+        let status = if !st.settings().client_id.trim().is_empty() {
+            "loggedOut"
+        } else if st.smtc.lock().unwrap().is_some() {
+            "ok"
+        } else {
+            "noDevice"
+        };
+        publish(app, st, PlaybackState { supports_volume: false, ..from_smtc(st, status) });
         return Duration::from_secs(3);
     }
     let hidden = !st.window_visible.load(Ordering::Relaxed);
@@ -580,8 +595,9 @@ async fn prefetch_queue(app: AppHandle, st: Arc<AppState>) {
     }
 }
 
-fn is_free(st: &AppState) -> bool {
-    *st.premium.lock().unwrap() == Some(false)
+/// Controls go through the OS media controls: on Free accounts (the Web API refuses them) and without a login.
+pub fn uses_os_controls(st: &AppState) -> bool {
+    *st.premium.lock().unwrap() == Some(false) || !auth::logged_in()
 }
 
 /// The same command through the OS media controls (Windows SMTC / Linux MPRIS) (works without Premium).
@@ -613,8 +629,8 @@ pub async fn control(app: &AppHandle, st: &Arc<AppState>, action: &str, value: O
     let num = value.as_ref().and_then(|v| v.as_f64()).map(|f| f.round() as i64);
     let cur = st.playback.lock().unwrap().clone();
     let wants_play = matches!(action, "play" | "toggle");
-    // A Free account with Spotify open (seen through Windows) can just be told to play.
-    let smtc_reachable = is_free(st) && cur.source == "smtc";
+    // On Free or without a login, an open Spotify (seen through Windows) can just be told to play.
+    let smtc_reachable = uses_os_controls(st) && cur.source == "smtc";
     if action == "transfer" || (wants_play && cur.status == "noDevice" && !smtc_reachable) {
         return launch::start(app, st).await;
     }
@@ -632,12 +648,12 @@ pub async fn control(app: &AppHandle, st: &Arc<AppState>, action: &str, value: O
         return Ok(());
     }
     let res = match smtc_command(action, &cur, num) {
-        Some(cmd) if is_free(st) => smtc::command(cmd).await,
+        Some(cmd) if uses_os_controls(st) => smtc::command(cmd).await,
         _ => web_control(st, action, &cur, num).await,
     };
     let res = match res {
         // Found out just now that this is a Free account: retry through Windows.
-        Err(AppError::PremiumRequired) if is_free(st) => match smtc_command(action, &cur, num) {
+        Err(AppError::PremiumRequired) if uses_os_controls(st) => match smtc_command(action, &cur, num) {
             Some(cmd) => {
                 st.poll_now.notify_one(); // republish with premium=false so the UI adapts
                 smtc::command(cmd).await
@@ -767,6 +783,31 @@ mod tests {
         let none = parse_player(&json!({}));
         assert!(none.track_id.is_none());
         assert!(!none.is_playing);
+    }
+
+    #[test]
+    fn media_session_state() {
+        let sm = |title: &str, secs: i64| smtc::SmtcSnapshot {
+            title: title.into(),
+            artist: "A, B".into(),
+            duration_ms: secs * 1000,
+            art_url: Some("data:new".into()),
+            shuffle: Some(true),
+            ..Default::default()
+        };
+        // no login: the id follows the length, which can arrive after the title
+        let first = os_state(PlaybackState::default(), sm("Song", 0), "ok");
+        assert_eq!(first.track_id.as_deref(), Some("smtc:A, B|Song|0"));
+        let then = os_state(first, sm("Song", 200), "ok");
+        assert_eq!(then.track_id.as_deref(), Some("smtc:A, B|Song|200"));
+        assert_eq!((then.artists.len(), then.shuffle, then.art_url.as_deref()), (2, true, Some("data:new")));
+        // offline: what the Web API said about the same song stays
+        let web = PlaybackState { track_id: Some("id1".into()), title: "Song".into(), art_url: Some("https://a".into()), isrc: Some("I".into()), ..Default::default() };
+        let same = os_state(web.clone(), sm("Song", 200), "offline");
+        assert_eq!((same.track_id.as_deref(), same.art_url.as_deref(), same.isrc.as_deref()), (Some("id1"), Some("https://a"), Some("I")));
+        let other = os_state(web, sm("Next", 200), "offline");
+        assert_eq!((other.track_id.as_deref(), other.art_url.as_deref(), other.isrc), (Some("smtc:A, B|Next|200"), Some("data:new"), None));
+        assert_eq!(os_state(PlaybackState::default(), sm("Advertisement", 30), "ok").kind, "ad");
     }
 
     #[test]

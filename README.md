@@ -6,7 +6,7 @@
   <a href="https://github.com/imad-mahm/TopNote/releases/latest"><b>⬇ Download for Windows &amp; Linux</b></a>
   &nbsp;·&nbsp; <a href="#-features">Features</a>
   &nbsp;·&nbsp; <a href="#-linux">Linux</a>
-  &nbsp;·&nbsp; <a href="#-setup-5-minutes-once">Setup</a>
+  &nbsp;·&nbsp; <a href="#-setup">Setup</a>
   &nbsp;·&nbsp; <a href="#%EF%B8%8F-shortcuts--gestures">Shortcuts</a>
   &nbsp;·&nbsp; <a href="#-faq">FAQ</a>
 </p>
@@ -15,14 +15,14 @@
 
 **TopNote** is a tiny, always-on-top companion for Spotify on Windows and Linux. It floats over your browser, your IDE or your game and shows **live, synced lyrics** for whatever is playing. You can shrink it to a one-line strip, blow it up into a karaoke wall, or make it a see-through overlay that clicks pass straight through.
 
-It's built around the lyrics: it pulls them from Spotify, Musixmatch or LRCLIB, can translate or romanize them, keeps your listening stats, and lives happily in a 220 × 90 px corner of your screen. It can even play your music when Spotify is closed. 🎤
+It's built around the lyrics: it pulls them from LRCLIB, Spotify or Musixmatch, can translate or romanize them, keeps your listening stats, and lives happily in a 220 × 90 px corner of your screen. It can even play your music when Spotify is closed. 🎤
 
 > Built with **Tauri v2 + Rust + React**. The installer is ~4 MB and it uses barely any RAM, because it runs on the system's own web view (WebView2 on Windows, WebKitGTK on Linux) rather than a bundled Chromium.
 
 ## ✨ Features
 
 ### 🎶 Lyrics, from wherever they exist
-- **Three sources with automatic fallback:** Spotify's own lyrics → Musixmatch (including **word-by-word** sync) → LRCLIB → plain text. You choose the order.
+- **Three sources with automatic fallback:** LRCLIB (**word-by-word** when a song has it) → Spotify's own lyrics (optional) → Musixmatch → plain text. You choose the order.
 - **Karaoke-style word wipe** when the source has word timing.
 - **Click any line to jump there.** Scroll freely, and it snaps back to the current line after a few seconds.
 - **Translation and romanization** under every line: Japanese, Korean, Arabic, Russian and more, in 16 target languages. Results are cached, so each song is only translated once.
@@ -49,7 +49,7 @@ It's built around the lyrics: it pulls them from Spotify, Musixmatch or LRCLIB, 
 - **Album view:** the cover, large, with playback controls.
 - **Pulse view:** the cover as a round disk, ringed by music bars (or a flowing wave, your pick) that jump with whatever the PC is playing, a faint halo in the song's colour, and the current lyric line underneath once the controls fade.
 - **Switch views** with the Lyrics · Album · Pulse buttons at the bottom, or click anywhere.
-- **Edge glow:** a soft ambient light from the screen edges in the song's own colour (the one Spotify uses behind its lyrics, or the cover's). It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
+- **Edge glow:** a soft ambient light from the screen edges in the song's own colour (the cover's, or the one Spotify uses behind its lyrics when those are showing). It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
 - **Space** plays/pauses, **← →** skip, **Esc** or any other key exits. If the screensaver opened by itself, exiting locks Windows, just like Windows' own screensaver with "On resume, display logon screen" (Settings → Screensaver → "Lock Windows on exit" can make that always or never). When the music stops, a screensaver that opened by itself closes after a minute and Windows' normal timeout and lock take over again; one you started yourself stays until you leave it.
 - **Choose which displays** show it; the others go black. `topnote.exe --screensaver` starts it from a shortcut.
 
@@ -57,16 +57,16 @@ It's built around the lyrics: it pulls them from Spotify, Musixmatch or LRCLIB, 
 - **Themes:** Glass, Dark, Light, High contrast, plus two that change with every song:
   - **Song colour** paints the whole window in the album art's palette.
   - **Song cover** puts the full artwork behind your lyrics.
-- Accent colour from the artwork, Spotify's own lyric colours, or a colour you pick.
+- Accent colour from the artwork, Spotify's own lyric colours (on songs showing Spotify's lyrics), or a colour you pick.
 - Corner radius, lyrics font (Inter, Segoe, Serif, Mono, Rounded), font scale, opacity.
 - An optional thin progress line that stays visible when the controls are hidden.
 
 ### 🎛️ Full control (Premium or Free)
-- Play/pause, skip, seek, shuffle, repeat and like, plus a **hover volume slider** (Premium).
-- **Works on Free too.** On a Free account, TopNote sends the controls to Spotify through the OS media controls (Windows' media controls, or MPRIS on Linux) instead of the Web API.
-- **Play with Spotify closed.** Press Play when nothing is playing and TopNote finds a player for you. With Premium and **Play music in TopNote** turned on, the music plays inside TopNote itself. Otherwise TopNote starts Spotify in the background, keeps its window out of sight, and shows a progress message while it connects.
+- **No login needed.** TopNote reads the song from the Spotify app and controls it through the OS media controls (Windows' media controls, or MPRIS on Linux): play/pause, skip, seek, shuffle and repeat, on Free and Premium.
+- **Log in for more:** like songs, the queue, a **hover volume slider** (Premium) and music playing on your other devices.
+- **Play with Spotify closed.** Press Play when nothing is playing and TopNote finds a player for you. With a Premium login and **Play music in TopNote** turned on, the music plays inside TopNote itself. Otherwise TopNote starts Spotify in the background, keeps its window out of sight, and shows a progress message while it connects.
 - **Instant skips.** When the music plays inside TopNote, controls go straight to its player instead of through Spotify's servers. A skip shows the new song, artwork and lyrics in about a tenth of a second.
-- **Built-in queue.** See what's up next, with a dot showing whether each song's lyrics are already loaded. Click a song to skip straight to it. In a wide window the queue sits beside the lyrics, and in a tall window it sits under them. In a small window it opens as a popup when you ask for it.
+- **Built-in queue** *(with a login)*. See what's up next, with a dot showing whether each song's lyrics are already loaded. Click a song to skip straight to it. In a wide window the queue sits beside the lyrics, and in a tall window it sits under them. In a small window it opens as a popup when you ask for it.
 
 ### 📊 Your listening, kept on your PC
 - Total listening time, plays, distinct songs, your **top songs and artists**, and how many of your plays had lyrics.
@@ -81,6 +81,8 @@ It's built around the lyrics: it pulls them from Spotify, Musixmatch or LRCLIB, 
 Requires Windows 10 or 11. WebView2 ships with Windows 11; the installer fetches it on Windows 10 if needed.
 
 **On Linux**, see [the Linux section](#-linux).
+
+**On Android:** coming soon. 📱
 
 ## 🐧 Linux
 
@@ -106,9 +108,13 @@ sudo apt install ./TopNote_*_amd64.deb
 
 Everything else (synced and word-by-word lyrics, translation, themes, overlay and click-through modes, queue, manual lyrics search, per-song timing, edge snapping, stats, autostart, global shortcuts) works the same.
 
-## 🔑 Setup (5 minutes, once)
+## 🔑 Setup
 
-TopNote talks to Spotify with **your own** developer app, so there is no shared server, no middleman, and nobody else's rate limit.
+Open TopNote, click **Start**, and play something in the **Spotify desktop app**. That's all: lyrics and playback controls work without a login, on Free and Premium.
+
+### Optional: log in to Spotify (5 minutes, once, Premium)
+
+A login adds the queue, likes, volume, music inside TopNote, and songs playing on your phone or other devices. TopNote talks to Spotify with **your own** developer app, so there is no shared server, no middleman, and nobody else's rate limit. Spotify requires the app's owner to have **Premium**. On Free, a friend with Premium can create the app and add you to it (Spotify allows up to 5 users per app).
 
 1. Open the **[Spotify Developer Dashboard](https://developer.spotify.com/dashboard)** → **Create app**.
 2. Give it any name, and set the **Redirect URI** to exactly:
@@ -116,18 +122,18 @@ TopNote talks to Spotify with **your own** developer app, so there is no shared 
    http://127.0.0.1:8898/callback
    ```
 3. Tick **Web API** (and **Web Playback SDK** if you want music to play inside TopNote), then save.
-4. Copy the app's **Client ID**, paste it into TopNote, and click **Log in**.
+4. In TopNote, open **Settings → Account**, paste the app's **Client ID**, click **Save**, then **Log in**.
 
-That's it. With **Premium**, everything works. On **Free**, lyrics, now-playing and play/pause/skip work; volume and jumping ahead in the queue need Premium.
+With a Free account on a friend's app, volume and jumping ahead in the queue still don't work; Spotify limits those to Premium.
 
 ### Optional: Spotify's own lyrics (`sp_dc`)
-Spotify's lyrics are usually the best-timed. To use them, TopNote needs your `sp_dc` cookie:
+TopNote uses LRCLIB first, which needs no setup. Spotify's lyrics can fill in songs LRCLIB doesn't have. To use them, TopNote needs your `sp_dc` cookie (and, on Windows, the login above, which tells it the song's Spotify ID):
 
 1. Log in at [open.spotify.com](https://open.spotify.com) in your browser.
 2. Open DevTools (**F12**) → **Application** (Chrome/Edge) or **Storage** (Firefox) → **Cookies** → `https://open.spotify.com`.
 3. Copy the value of **`sp_dc`** and paste it into **Settings → Account**.
 
-Skip this and TopNote starts from Musixmatch instead. Most songs still have great lyrics.
+Skip this and most songs still have great lyrics. This uses an unofficial Spotify endpoint that Spotify's developer terms don't permit, so it's your call. To try Spotify first, change the order in **Settings → Lyrics**.
 
 > 🔒 **Where your secrets go:** the Spotify refresh token and `sp_dc` are stored in **Windows Credential Manager** (on Linux: your system keyring). They never appear in a settings file, the webview, or anywhere else.
 
@@ -151,7 +157,7 @@ You can rebind every global shortcut in **Settings → Behaviour**.
 ## ❓ FAQ
 
 **The lyrics are a bit early or late.**
-Right-click → **This song** to nudge them; TopNote remembers that offset for the song. If every song is off, use **All songs** (or Settings → Lyrics) instead.
+Right-click → **Song timing** to nudge them; TopNote remembers that offset for the song. If every song is off, use **Settings → Lyrics → Offset for all songs** instead.
 
 **It found lyrics for the wrong song.**
 Turn on **Settings → Advanced → Manual lyrics search**, then right-click → **Search lyrics…**. You can also click the source badge in the corner to try the next source.
@@ -166,7 +172,7 @@ It needs Premium, and a login made with it turned on (Settings → Account shows
 They only appear when TopNote has a taskbar button, so turn off **Settings → Behaviour → Hide from taskbar**. (Windows only.)
 
 **Spotify lyrics stopped working.**
-Spotify sometimes rotates the secret its lyrics token depends on. TopNote fetches the current one from a URL you can change in **Settings → Advanced**, and in the meantime it silently falls back to Musixmatch and LRCLIB. **Settings → Diagnostics** shows each source's health.
+Spotify sometimes rotates the secret its lyrics token depends on, and TopNote needs an update to follow. Until then it uses LRCLIB and Musixmatch. **Settings → Diagnostics** shows each source's health.
 
 **Is translation private?**
 Translation sends the song's lyric lines (and nothing else) to Google Translate. It's off by default.
@@ -176,17 +182,16 @@ Settings, the lyrics cache and listening stats are in `%APPDATA%\lb.imad.topnote
 
 ## 🛠️ Build it yourself
 
-You'll need [Node 20+](https://nodejs.org), [Rust (stable; MSVC on Windows)](https://rustup.rs) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Debian/Ubuntu that is:
+You'll need [Node 22+](https://nodejs.org), [Rust (stable; MSVC on Windows)](https://rustup.rs) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Debian/Ubuntu that is:
 
 ```bash
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libssl-dev build-essential pkg-config
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential pkg-config
 ```
 
 ```bash
-npm install
+npm ci
 npm run tauri dev       # run with hot reload
-npm test                # frontend tests (vitest)
-cd src-tauri && cargo test
+npm run verify          # every check: types, frontend and Rust tests, clippy
 npm run tauri build     # Windows: …/bundle/nsis/TopNote_*_x64-setup.exe · Linux: …/bundle/deb
 ```
 
@@ -201,7 +206,7 @@ src/                      React UI: renders state, sends commands
 src-tauri/src/            Rust core: all networking and secrets live here
   auth/                   Spotify PKCE login on a loopback port
   playback/               Web API poller, OS media session (SMTC / MPRIS), in-app player, Spotify launcher
-  lyrics/                 Spotify / Musixmatch / LRCLIB providers, resolver, SQLite cache
+  lyrics/                 LRCLIB / Spotify / Musixmatch providers, resolver, SQLite cache
   translate.rs            translation + romanization (cached)
   stats.rs                local listening history
   taskbar.rs              thumbnail toolbar buttons (ITaskbarList3)
@@ -218,7 +223,7 @@ src-tauri/src/            Rust core: all networking and secrets live here
 
 ## 🤝 Contributing
 
-Bug reports, feature ideas and PRs are welcome. TopNote ships for **Windows and Linux with the same version number**: a change should work on both (or be gated per platform and noted in the table above), and releases include both installers. See [CLAUDE.md](CLAUDE.md) for the details. Please run `npm test`, `cargo test` and `npx tsc --noEmit` before opening a PR.
+Bug reports, feature ideas and PRs are welcome. TopNote ships for **Windows and Linux with the same version number**: a change should work on both (or be gated per platform and noted in the table above), and releases include both installers. [CONTRIBUTING.md](CONTRIBUTING.md) covers reporting problems, setup and the checks to run before opening a PR.
 
 ## ⚖️ Disclaimer
 

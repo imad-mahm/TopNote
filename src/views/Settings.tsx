@@ -1,11 +1,12 @@
-import { canPlayInApp, credentialStore, isWindows } from "../lib/platform";
+import { canPlayInApp, credentialStore, isAndroid, isWindows } from "../lib/platform";
+import { PlatformSettings } from "../lib/extras";
 import { useEffect, useState } from "react";
 import { availableMonitors, getCurrentWindow, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { api, type CacheStats, type ListeningStats, type ProviderHealth, type Settings as S, type Theme, type Update } from "../lib/ipc";
 import { installUpdate, refreshAuth, toast, updateSettings, useApp } from "../store/app";
 
-const TABS = ["Account", "Lyrics", "Appearance", "Behaviour", ...(isWindows ? (["Screensaver"] as const) : []), "Advanced", "Diagnostics"] as const;
+const TABS = ["Account", "Lyrics", "Appearance", "Behaviour", ...(isWindows || isAndroid ? (["Screensaver"] as const) : []), "Advanced", "Diagnostics"] as const;
 type Tab = (typeof TABS)[number];
 const LABEL: Record<string, string> = { spotify: "Spotify", musixmatch: "Musixmatch", lrclib: "LRCLIB" };
 
@@ -40,7 +41,7 @@ export function Settings() {
     <div className="settings">
       <header data-tauri-drag-region>
         <span data-tauri-drag-region>TopNote settings</span>
-        <button className="ic sm" onClick={() => getCurrentWindow().close()}>✕</button>
+        <button className="ic sm" onClick={() => (isAndroid ? history.back() : getCurrentWindow().close())}>✕</button>
       </header>
       <nav>{TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav>
       <section>
@@ -76,6 +77,12 @@ function Account({ s }: { s: S }) {
   const [spdc, setSpdc] = useState("");
   return (
     <>
+      {auth?.loggedIn === false && (
+        <p className="panel-note">
+          Lyrics and play/pause/skip work without a login, through the Spotify app. Logging in adds the queue, likes,
+          volume and other devices. It needs a Client ID from a Spotify developer app, whose owner must have Premium.
+        </p>
+      )}
       <Field label="Client ID" hint={`Redirect URI: ${auth?.redirectUri ?? ""}`}>
         <input value={cid} onChange={(e) => setCid(e.target.value.trim())} />
         <button className="pill" onClick={safe(() => updateSettings({ clientId: cid }))}>Save</button>
@@ -87,8 +94,9 @@ function Account({ s }: { s: S }) {
           : <button className="pill primary" onClick={safe(api.login)}>Log in</button>}
       </Field>
       <Playback s={s} />
-      <Field label="sp_dc cookie" hint={`Enables Spotify's own lyrics. Stored in ${credentialStore}.`}>
+      <Field label="sp_dc cookie" hint={`Optional: Spotify's own lyrics, for songs LRCLIB doesn't have. Stored in ${credentialStore}.`}>
         <span className={auth?.hasSpDc ? "ok" : "bad"}>{auth?.hasSpDc ? "Saved" : "Not set"}</span>
+        {isAndroid && <button className="pill primary" onClick={safe(async () => { if (!(await api.spDcLogin())) toast("No sp_dc cookie: the Spotify login wasn't finished"); })}>Log in to Spotify</button>}
         <input type="password" placeholder="paste new value" value={spdc} onChange={(e) => setSpdc(e.target.value.trim())} />
         <button className="pill" disabled={spdc.length < 20} onClick={safe(async () => { await api.setSpDc(spdc); setSpdc(""); })}>Save</button>
         {auth?.hasSpDc && <button className="pill" onClick={safe(() => api.setSpDc(null))}>Remove</button>}
@@ -107,15 +115,17 @@ function Playback({ s }: { s: S }) {
     <Field
       label="Playback"
       hint={
-        premium === false
-          ? "Free account: controls go through the system media controls, and Play starts Spotify in the background when it's closed."
-          : canPlayInApp
-            ? "With Spotify closed, Play starts TopNote's own player (Premium), or Spotify in the background."
-            : "With Spotify closed, Play starts Spotify in the background."
+        auth?.loggedIn === false
+          ? "Controls go through the system media controls, and Play starts Spotify in the background when it's closed."
+          : premium === false
+            ? "Free account: controls go through the system media controls, and Play starts Spotify in the background when it's closed."
+            : canPlayInApp
+              ? "With Spotify closed, Play starts TopNote's own player (Premium), or Spotify in the background."
+              : "With Spotify closed, Play starts Spotify in the background."
       }
     >
-      <span className={premium === false ? "" : premium ? "ok" : ""}>{plan}</span>
-      {canPlayInApp && (
+      {auth?.loggedIn !== false && <span className={premium === false ? "" : premium ? "ok" : ""}>{plan}</span>}
+      {canPlayInApp && auth?.loggedIn !== false && (
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input type="checkbox" checked={s.inAppPlayback} onChange={(e) => updateSettings({ inAppPlayback: e.target.checked })} />
           Play music in TopNote
@@ -252,7 +262,7 @@ function LyricsTab({ s }: { s: S }) {
           ))}
         </ol>
       </Field>
-      <Field label={`Offset for all songs: ${s.offsetMs} ms`} hint="Positive = lyrics later. Per-song offsets (right-click → This song, or the offset shortcuts) add on top.">
+      <Field label={`Offset for all songs: ${s.offsetMs} ms`} hint="Positive = lyrics later. Per-song offsets (right-click → Song timing, or the offset shortcuts) add on top.">
         <input type="range" min={-2000} max={2000} step={50} value={s.offsetMs} onChange={(e) => updateSettings({ offsetMs: +e.target.value })} />
       </Field>
       <Field label={`Per-song offsets: ${perSong}`}>
@@ -360,20 +370,25 @@ function ScreensaverTab({ s }: { s: S }) {
   const num = (k: keyof S, v: string) => updateSettings({ [k]: +v } as Partial<S>);
   return (
     <>
-      <Field label="Auto screensaver while music plays" hint="Opens after the idle delay while Spotify plays, and keeps Windows' own screen timeout, screensaver and lock away until the music stops.">
+      <Field
+        label="Auto screensaver while music plays"
+        hint={isAndroid
+          ? "While the phone charges and Spotify plays, opens after the idle delay with the screen kept on. For the lock screen too, pick TopNote Late Night in Android's Settings → Display → Screen saver."
+          : "Opens after the idle delay while Spotify plays, and keeps Windows' own screen timeout, screensaver and lock away until the music stops."}
+      >
         <input type="checkbox" checked={s.saverAuto} onChange={(e) => updateSettings({ saverAuto: e.target.checked })} />
         <button className="pill" onClick={() => api.saverOpen()}>Start now</button>
       </Field>
       {limit != null && (
         <p className="bad">This PC has a Group Policy inactivity limit ({Math.round(limit / 60)} min). Windows will lock after it even while music plays.</p>
       )}
-      <Field label="Lock Windows on exit" hint="When you leave the screensaver (Esc, any key or ×), or when it closes because the music stopped.">
+      {!isAndroid && <Field label="Lock Windows on exit" hint="When you leave the screensaver (Esc, any key or ×), or when it closes because the music stopped.">
         <select value={s.saverLock} onChange={(e) => updateSettings({ saverLock: e.target.value as S["saverLock"] })}>
           <option value="auto">Only when it opened by itself</option>
           <option value="always">Always</option>
           <option value="never">Never</option>
         </select>
-      </Field>
+      </Field>}
       <Field label={`Idle delay: ${Math.round(s.saverDelaySecs / 60 * 10) / 10} min`}>
         <input type="range" min={30} max={1800} step={30} value={s.saverDelaySecs} onChange={(e) => num("saverDelaySecs", e.target.value)} />
       </Field>
@@ -419,7 +434,7 @@ function ScreensaverTab({ s }: { s: S }) {
           <Field label={`Glow spread: ${s.saverGlowSpread} px`}>
             <input type="range" min={20} max={400} step={10} value={s.saverGlowSpread} onChange={(e) => num("saverGlowSpread", e.target.value)} />
           </Field>
-          <Field label="Pulse with the music" hint="Listens to what the PC plays (never the microphone). Off: a slow breathing glow.">
+          <Field label="Pulse with the music" hint={isAndroid ? "Android's audio visualizer (needs the microphone permission in Behaviour; nothing is recorded). Off: a slow breathing glow." : "Listens to what the PC plays (never the microphone). Off: a slow breathing glow."}>
             <input type="checkbox" checked={s.saverBeatSync} onChange={(e) => updateSettings({ saverBeatSync: e.target.checked })} />
           </Field>
           {s.saverBeatSync && (
@@ -436,7 +451,7 @@ function ScreensaverTab({ s }: { s: S }) {
           </Field>
         </>
       )}
-      {monitors.map((m, i) => (
+      {!isAndroid && monitors.map((m, i) => (
         <Field key={m.name ?? i} label={`Show on display ${i + 1} (${m.size.width}×${m.size.height})`} hint={i === monitors.length - 1 ? "Other displays go black." : undefined}>
           <input type="checkbox" checked={shown(m.name)} onChange={(e) => toggleDisplay(m.name, e.target.checked)} />
         </Field>
@@ -448,6 +463,7 @@ function ScreensaverTab({ s }: { s: S }) {
 function Behaviour({ s }: { s: S }) {
   const sc = s.shortcuts;
   const setSc = (k: keyof S["shortcuts"], v: string) => updateSettings({ shortcuts: { ...sc, [k]: v } });
+  if (isAndroid) return <PlatformSettings />;
   return (
     <>
       <Field label={isWindows ? "Start with Windows" : "Start at login"}>
@@ -527,9 +543,6 @@ function Advanced({ s }: { s: S }) {
         hint="Adds “Search lyrics…” to the right-click menu so you can pick the right lyrics when the automatic match is wrong. Picks are remembered per song."
       >
         <input type="checkbox" checked={s.manualSearch} onChange={(e) => updateSettings({ manualSearch: e.target.checked })} />
-      </Field>
-      <Field label="Spotify secrets URL" hint="Remote JSON with the current TOTP secret.">
-        <input defaultValue={s.spotifySecretsUrl} onBlur={(e) => updateSettings({ spotifySecretsUrl: e.target.value.trim() })} />
       </Field>
     </>
   );
