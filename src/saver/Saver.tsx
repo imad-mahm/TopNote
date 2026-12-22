@@ -204,11 +204,7 @@ export function Saver() {
     pick(order[(order.indexOf(shown) + 1) % order.length]);
   };
 
-  // the song's own colour: Spotify's lyrics colour (what Spotify paints behind its lyrics), else the artwork's
-  const songBg = lyrics.state === "ready" && lyrics.trackId === p?.trackId ? lyrics.result.lyrics?.colors?.background : null;
-  // lifted to at least mid lightness: Spotify's colours are dark-ish and would vanish on black
-  const song = songBg ? `hsl(from ${songBg} h s max(l, 50))` : pal?.glow[0] ?? "hsl(0 0% 62%)";
-  const one = s.saverGlowColor || song;
+  const one = s.saverGlowColor || (pal?.glow[0] ?? "hsl(0 0% 62%)");
   const glow = [one, one];
   const style = {
     "--g1": glow[0],

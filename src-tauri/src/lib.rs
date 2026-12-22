@@ -93,6 +93,8 @@ pub fn run() {
             migrate_legacy_dir(&config_dir);
             logfile::init(&config_dir);
             secrets::init(&config_dir);
+            // Up to 1.8 this cookie fetched Spotify's lyrics. Nothing uses it now, so don't keep it.
+            std::thread::spawn(|| secrets::delete("sp_dc"));
             let settings = settings::load(&config_dir);
             let conn = lyrics::cache::open(&config_dir.join("lyrics.db"))?;
             let http = reqwest::Client::builder()
@@ -158,7 +160,6 @@ pub fn run() {
             commands::auth_status,
             commands::login,
             commands::logout,
-            commands::set_sp_dc,
             commands::get_playback,
             commands::control,
             commands::get_lyrics,

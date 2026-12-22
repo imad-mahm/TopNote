@@ -162,7 +162,7 @@ function preloadArt(urls: string[]) {
 }
 
 let lyricsReq = 0;
-export async function loadLyrics(force: boolean, provider?: string) {
+export async function loadLyrics(force: boolean) {
   const p = get().playback;
   const meta = p && metaOf(p);
   if (!meta) {
@@ -172,10 +172,9 @@ export async function loadLyrics(force: boolean, provider?: string) {
   const req = ++lyricsReq;
   set({ lyrics: { state: "loading", trackId: meta.id } });
   try {
-    const result = await api.getLyrics(meta, force, provider);
+    const result = await api.getLyrics(meta, force);
     if (req !== lyricsReq) return;
     set({ lyrics: { state: "ready", trackId: meta.id, result } });
-    if (provider && !result.lyrics) toast(`No lyrics from ${provider}`);
     loadTranslation();
   } catch (e) {
     if (req !== lyricsReq) return;

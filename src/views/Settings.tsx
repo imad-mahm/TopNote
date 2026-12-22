@@ -1,4 +1,4 @@
-import { canPlayInApp, credentialStore, isAndroid, isWindows } from "../lib/platform";
+import { canPlayInApp, isAndroid, isWindows } from "../lib/platform";
 import { PlatformSettings } from "../lib/extras";
 import { useEffect, useState } from "react";
 import { availableMonitors, getCurrentWindow, primaryMonitor, type Monitor } from "@tauri-apps/api/window";
@@ -8,7 +8,7 @@ import { installUpdate, refreshAuth, toast, updateSettings, useApp } from "../st
 
 const TABS = ["Account", "Lyrics", "Appearance", "Behaviour", ...(isWindows || isAndroid ? (["Screensaver"] as const) : []), "Advanced", "Diagnostics"] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<string, string> = { spotify: "Spotify", musixmatch: "Musixmatch", lrclib: "LRCLIB" };
+const LABEL: Record<string, string> = { lrclib: "LRCLIB" };
 
 const THEMES: [Theme, string][] = [
   ["glass", "Glass"],
@@ -74,7 +74,6 @@ function Field({ label, children, hint }: { label: string; children: React.React
 function Account({ s }: { s: S }) {
   const auth = useApp((st) => st.auth);
   const [cid, setCid] = useState(s.clientId);
-  const [spdc, setSpdc] = useState("");
   return (
     <>
       {auth?.loggedIn === false && (
@@ -94,13 +93,6 @@ function Account({ s }: { s: S }) {
           : <button className="pill primary" onClick={safe(api.login)}>Log in</button>}
       </Field>
       <Playback s={s} />
-      <Field label="sp_dc cookie" hint={`Optional: Spotify's own lyrics, for songs LRCLIB doesn't have. Stored in ${credentialStore}.`}>
-        <span className={auth?.hasSpDc ? "ok" : "bad"}>{auth?.hasSpDc ? "Saved" : "Not set"}</span>
-        {isAndroid && <button className="pill primary" onClick={safe(async () => { if (!(await api.spDcLogin())) toast("No sp_dc cookie: the Spotify login wasn't finished"); })}>Log in to Spotify</button>}
-        <input type="password" placeholder="paste new value" value={spdc} onChange={(e) => setSpdc(e.target.value.trim())} />
-        <button className="pill" disabled={spdc.length < 20} onClick={safe(async () => { await api.setSpDc(spdc); setSpdc(""); })}>Save</button>
-        {auth?.hasSpDc && <button className="pill" onClick={safe(() => api.setSpDc(null))}>Remove</button>}
-      </Field>
       <ListeningInfo s={s} />
     </>
   );
@@ -239,29 +231,9 @@ function ListeningInfo({ s }: { s: S }) {
 }
 
 function LyricsTab({ s }: { s: S }) {
-  const move = (i: number, d: number) => {
-    const o = [...s.providerOrder];
-    const j = i + d;
-    if (j < 0 || j >= o.length) return;
-    [o[i], o[j]] = [o[j], o[i]];
-    updateSettings({ providerOrder: o });
-  };
   const perSong = Object.keys(s.trackOffsets ?? {}).length;
   return (
     <>
-      <Field label="Provider order">
-        <ol className="order">
-          {s.providerOrder.map((p, i) => (
-            <li key={p}>
-              {LABEL[p] ?? p}
-              <span>
-                <button className="ic sm" onClick={() => move(i, -1)} disabled={i === 0}>▲</button>
-                <button className="ic sm" onClick={() => move(i, 1)} disabled={i === s.providerOrder.length - 1}>▼</button>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Field>
       <Field label={`Offset for all songs: ${s.offsetMs} ms`} hint="Positive = lyrics later. Per-song offsets (right-click → Song timing, or the offset shortcuts) add on top.">
         <input type="range" min={-2000} max={2000} step={50} value={s.offsetMs} onChange={(e) => updateSettings({ offsetMs: +e.target.value })} />
       </Field>
@@ -332,7 +304,6 @@ function Appearance({ s }: { s: S }) {
       <Field label="Accent colour">
         <select value={s.accentMode} onChange={(e) => updateSettings({ accentMode: e.target.value as S["accentMode"] })} disabled={s.theme === "contrast"}>
           <option value="artwork">From artwork</option>
-          <option value="spotify">Spotify lyric colours</option>
           <option value="fixed">Fixed</option>
         </select>
         {s.accentMode === "fixed" && (
@@ -403,7 +374,7 @@ function ScreensaverTab({ s }: { s: S }) {
           <option value="pulse">Pulse (cover disk with music bars)</option>
         </select>
       </Field>
-      <Field label="Lyric style" hint="Font and provider order are shared with the main window (Appearance, Lyrics).">
+      <Field label="Lyric style" hint="The font is shared with the main window (Appearance).">
         <select value={s.saverStyle} onChange={(e) => updateSettings({ saverStyle: e.target.value as S["saverStyle"] })}>
           <option value="constellation">Constellation</option>
           <option value="depth">Depth (words recede into the dark)</option>
@@ -558,7 +529,7 @@ function Diagnostics() {
   useEffect(() => { reload(); const t = setInterval(reload, 3000); return () => clearInterval(t); }, []);
   return (
     <>
-      <Field label="Providers">
+      <Field label="Lyrics source">
         <table className="health">
           <tbody>
             {health.map((h) => (

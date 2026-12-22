@@ -3,7 +3,7 @@ use crate::lyrics::{cache, resolver, LyricsResult, ProviderHealth, TrackMeta};
 use crate::playback::PlaybackState;
 use crate::settings::{self, Settings};
 use crate::state::AppState;
-use crate::{auth, secrets, window};
+use crate::{auth, window};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
@@ -18,7 +18,6 @@ type St<'a> = State<'a, Arc<AppState>>;
 pub struct AuthStatus {
     logged_in: bool,
     has_client_id: bool,
-    has_sp_dc: bool,
     redirect_uri: &'static str,
     /// Whether the login allows playing inside TopNote (null until the first token refresh).
     can_stream: Option<bool>,
@@ -28,7 +27,6 @@ fn auth_status_of(st: &AppState) -> AuthStatus {
     AuthStatus {
         logged_in: auth::logged_in(),
         has_client_id: !st.settings().client_id.trim().is_empty(),
-        has_sp_dc: secrets::get("sp_dc").is_some(),
         redirect_uri: auth::REDIRECT_URI,
         can_stream: auth::has_scope(st, "streaming"),
     }
@@ -138,17 +136,6 @@ pub async fn logout(app: AppHandle, st: St<'_>) -> Result<AuthStatus> {
 }
 
 #[tauri::command]
-pub async fn set_sp_dc(st: St<'_>, value: Option<String>) -> Result<AuthStatus> {
-    match value.map(|v| v.trim().trim_start_matches("sp_dc=").to_string()).filter(|v| !v.is_empty()) {
-        Some(v) => secrets::set("sp_dc", &v)?,
-        None => secrets::delete("sp_dc"),
-    }
-    *st.lyrics.spotify_token.lock().await = None;
-    st.lyrics.health.lock().unwrap().remove("spotify");
-    Ok(auth_status_of(&st))
-}
-
-#[tauri::command]
 pub fn get_playback(st: St) -> PlaybackState {
     st.playback.lock().unwrap().clone()
 }
@@ -193,13 +180,8 @@ pub fn show_spotify() -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn get_lyrics(st: St<'_>, meta: TrackMeta, force: Option<bool>, provider: Option<String>) -> Result<LyricsResult> {
-    if let Some(p) = &provider {
-        if !resolver::PROVIDERS.contains(&p.as_str()) {
-            return Err(msg(format!("unknown provider {p}")));
-        }
-    }
-    resolver::resolve(st.inner().clone(), meta, force.unwrap_or(false), provider).await
+pub async fn get_lyrics(st: St<'_>, meta: TrackMeta, force: Option<bool>) -> Result<LyricsResult> {
+    resolver::resolve(st.inner().clone(), meta, force.unwrap_or(false)).await
 }
 
 #[tauri::command]

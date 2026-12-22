@@ -17,11 +17,6 @@
   "onboarded": false,
   "overlay": false,
   "overlayBgOpacity": 0.35,
-  "providerOrder": [
-    "lrclib",
-    "spotify",
-    "musixmatch"
-  ],
   "radius": 12.0,
   "recordStats": true,
   "saverAuto": false,

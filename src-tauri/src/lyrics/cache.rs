@@ -44,6 +44,10 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 1 {
         c.execute_batch("UPDATE lyrics SET fetched_at = 0; PRAGMA user_version = 1;")?;
     }
+    // 2: Spotify and Musixmatch are no longer sources; drop what they gave.
+    if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 2 {
+        c.execute_batch("DELETE FROM lyrics WHERE source IN ('spotify', 'musixmatch'); PRAGMA user_version = 2;")?;
+    }
     Ok(c)
 }
 
@@ -162,15 +166,18 @@ mod tests {
         let p = std::env::temp_dir().join(format!("topnote-cache-test-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&p);
         let now = 100 * 24 * 3600 * 1000;
-        let r = LyricsResult { track_id: "a".into(), lyrics: Some(Lyrics::plain("spotify", "x")), attempts: vec![], cached: false };
+        let r = LyricsResult { track_id: "a".into(), lyrics: Some(Lyrics::plain("lrclib", "x")), attempts: vec![], cached: false };
+        let gone = LyricsResult { track_id: "s".into(), lyrics: Some(Lyrics::plain("spotify", "x")), ..r.clone() };
         let c = open(&p).unwrap();
         put(&c, None, &r, now).unwrap();
+        put(&c, None, &gone, now).unwrap();
         put_pick(&c, &LyricsResult { track_id: "p".into(), ..r.clone() }, now).unwrap();
         c.execute_batch("PRAGMA user_version = 0;").unwrap();
         drop(c);
         let c = open(&p).unwrap();
         assert!(get(&c, "a", now).is_none());
         assert!(get_pick(&c, "p").is_some());
+        assert_eq!(stats(&c).0, 1); // the Spotify one is gone
         put(&c, None, &r, now).unwrap();
         drop(c);
         let c = open(&p).unwrap();

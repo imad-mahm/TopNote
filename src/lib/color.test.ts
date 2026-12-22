@@ -1,13 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { accentFromImage, mutedShade, paletteFromImage, readable } from "./color";
-
-describe("readable", () => {
-  it("lightens dark colours and leaves non-hex alone", () => {
-    expect(readable("#200000")).toBe("hsl(0 100% 68%)");
-    expect(readable("#ffffff")).toBe("hsl(0 50% 100%)");
-    expect(readable("red")).toBe("red");
-  });
-});
+import { accentFromImage, mutedShade, paletteFromImage } from "./color";
 
 describe("paletteFromImage", () => {
   /** an "image" whose 32×32 pixels are all one colour */

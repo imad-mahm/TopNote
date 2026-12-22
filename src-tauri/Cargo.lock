@@ -4741,7 +4741,6 @@ name = "topnote"
 version = "1.8.0"
 dependencies = [
  "base64 0.22.1",
- "hmac",
  "keyring",
  "log",
  "rand 0.8.8",
@@ -4751,7 +4750,6 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
- "sha1",
  "sha2",
  "tauri",
  "tauri-build",

@@ -31,7 +31,6 @@ impl Default for Shortcuts {
 pub struct Settings {
     pub client_id: String,
     pub onboarded: bool,
-    pub provider_order: Vec<String>,
     pub offset_ms: i64,
     pub font_scale: f64,
     pub word_sync: bool,
@@ -40,7 +39,7 @@ pub struct Settings {
     /// Opacity of the lyrics, titles and artwork. Controls are never faded.
     pub text_opacity: f64,
     pub blur_background: bool,
-    /// "artwork" | "spotify" | "fixed"
+    /// "artwork" | "fixed"
     pub accent_mode: String,
     pub fixed_accent: String,
     pub skip_taskbar: bool,
@@ -111,7 +110,6 @@ impl Default for Settings {
         Self {
             client_id: String::new(),
             onboarded: false,
-            provider_order: vec!["lrclib".into(), "spotify".into(), "musixmatch".into()],
             offset_ms: 0,
             font_scale: 1.0,
             word_sync: true,
@@ -185,12 +183,9 @@ fn migrate(mut v: Value) -> Value {
             o.entry("bgOpacity").or_insert(old.clone());
             o.entry("textOpacity").or_insert(old);
         }
-        // Up to 1.7 Spotify came first. This key only exists in files from then, so an order the user
-        // chooses later is never touched.
-        if o.remove("spotifySecretsUrl").is_some()
-            && o.get("providerOrder") == Some(&serde_json::json!(["spotify", "musixmatch", "lrclib"]))
-        {
-            o.remove("providerOrder");
+        // Up to 1.8 the accent could come from Spotify's lyrics.
+        if o.get("accentMode").is_some_and(|m| m == "spotify") {
+            o.remove("accentMode");
         }
     }
     v
@@ -258,14 +253,9 @@ mod tests {
     }
 
     #[test]
-    fn old_default_provider_order_migrates_once() {
-        let order = |v| serde_json::from_value::<Settings>(migrate(v)).unwrap().provider_order;
-        let old = ["spotify", "musixmatch", "lrclib"];
-        let custom = ["musixmatch", "spotify", "lrclib"];
-        assert_eq!(order(serde_json::json!({"spotifySecretsUrl": "x", "providerOrder": old})), Settings::default().provider_order);
-        assert_eq!(order(serde_json::json!({"spotifySecretsUrl": "x", "providerOrder": custom})), custom);
-        // chosen by the user in a newer version
-        assert_eq!(order(serde_json::json!({"providerOrder": old})), old);
+    fn spotify_accent_becomes_artwork() {
+        let mode = |m: &str| serde_json::from_value::<Settings>(migrate(serde_json::json!({"accentMode": m}))).unwrap().accent_mode;
+        assert_eq!((mode("spotify"), mode("fixed")), ("artwork".into(), "fixed".into()));
     }
 
     /// The frontend's tests use these defaults (src/test/settings.default.json), and a frontend test checks

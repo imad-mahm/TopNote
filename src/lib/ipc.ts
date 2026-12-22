@@ -37,12 +37,10 @@ export type Update = {
 export type Word = { startMs: number; text: string };
 export type Line = { startMs: number; endMs: number | null; text: string; words?: Word[] };
 export type Lyrics = {
-  source: "spotify" | "musixmatch" | "lrclib";
+  source: "lrclib";
   sync: "word" | "line" | "none";
   lines: Line[];
   instrumental: boolean;
-  colors: { background: string; text: string; highlight: string } | null;
-  language: string | null;
 };
 export type Attempt = { provider: string; outcome: string; detail: string | null };
 export type LyricsResult = { trackId: string; lyrics: Lyrics | null; attempts: Attempt[]; cached: boolean };
@@ -58,7 +56,6 @@ export type Shortcuts = {
 export type Settings = {
   clientId: string;
   onboarded: boolean;
-  providerOrder: string[];
   offsetMs: number;
   fontScale: number;
   wordSync: boolean;
@@ -67,7 +64,7 @@ export type Settings = {
   /** lyrics, titles and artwork */
   textOpacity: number;
   blurBackground: boolean;
-  accentMode: "artwork" | "spotify" | "fixed";
+  accentMode: "artwork" | "fixed";
   fixedAccent: string;
   skipTaskbar: boolean;
   autostart: boolean;
@@ -150,7 +147,6 @@ export type ListeningStats = {
 export type AuthStatus = {
   loggedIn: boolean;
   hasClientId: boolean;
-  hasSpDc: boolean;
   redirectUri: string;
   /** whether the login allows playing inside TopNote (null until known) */
   canStream: boolean | null;
@@ -178,13 +174,9 @@ export const api = {
   authStatus: () => invoke<AuthStatus>("auth_status"),
   login: () => invoke<AuthStatus>("login"),
   logout: () => invoke<AuthStatus>("logout"),
-  setSpDc: (value: string | null) => invoke<AuthStatus>("set_sp_dc", { value }),
-  /** Android only: Spotify's web login in the app, which reads and saves sp_dc itself. false = backed out. */
-  spDcLogin: () => invoke<boolean>("android_sp_dc"),
   getPlayback: () => invoke<Playback>("get_playback"),
   control: (action: Action, value?: number) => invoke<void>("control", { action, value }),
-  getLyrics: (meta: TrackMeta, force = false, provider?: string) =>
-    invoke<LyricsResult>("get_lyrics", { meta, force, provider }),
+  getLyrics: (meta: TrackMeta, force = false) => invoke<LyricsResult>("get_lyrics", { meta, force }),
   providerHealth: () => invoke<ProviderHealth[]>("provider_health"),
   resetProviderHealth: () => invoke<void>("reset_provider_health"),
   cacheStats: () => invoke<CacheStats>("cache_stats"),

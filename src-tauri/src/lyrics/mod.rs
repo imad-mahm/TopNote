@@ -2,9 +2,7 @@ pub mod cache;
 pub mod lrc;
 pub mod lrclib;
 pub mod model;
-pub mod musixmatch;
 pub mod resolver;
-pub mod spotify;
 
 pub use model::*;
 
@@ -23,9 +21,6 @@ pub struct Health {
 pub struct LyricsService {
     pub cache: Mutex<rusqlite::Connection>,
     pub health: Mutex<HashMap<String, Health>>,
-    /// (token, expires unix ms)
-    pub spotify_token: tokio::sync::Mutex<Option<(String, i64)>>,
-    pub mxm_token: tokio::sync::Mutex<Option<String>>,
     /// Resolutions currently running, so the UI joins a prefetch instead of starting a duplicate.
     pub inflight: Mutex<HashMap<String, std::sync::Arc<tokio::sync::OnceCell<LyricsResult>>>>,
     /// Track ids whose prefetch already ran this session (cache hit or miss).
@@ -37,8 +32,6 @@ impl LyricsService {
         Self {
             cache: Mutex::new(conn),
             health: Mutex::new(HashMap::new()),
-            spotify_token: Default::default(),
-            mxm_token: Default::default(),
             inflight: Default::default(),
             prefetched: Default::default(),
         }

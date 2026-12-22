@@ -5,7 +5,7 @@ import { useApp } from "../store/app";
 import { backend, defaultSettings, playback } from "../test/backend";
 import { Onboarding } from "./Onboarding";
 
-const auth = (loggedIn: boolean) => ({ loggedIn, hasClientId: false, hasSpDc: false, redirectUri: "http://127.0.0.1", canStream: null });
+const auth = (loggedIn: boolean) => ({ loggedIn, hasClientId: false, redirectUri: "http://127.0.0.1", canStream: null });
 
 it("a new user can start without logging in", async () => {
   const be = backend();

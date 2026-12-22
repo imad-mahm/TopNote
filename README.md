@@ -15,15 +15,22 @@
 
 **TopNote** is a tiny, always-on-top companion for Spotify on Windows and Linux. It floats over your browser, your IDE or your game and shows **live, synced lyrics** for whatever is playing. You can shrink it to a one-line strip, blow it up into a karaoke wall, or make it a see-through overlay that clicks pass straight through.
 
-It's built around the lyrics: it pulls them from LRCLIB, Spotify or Musixmatch, can translate or romanize them, keeps your listening stats, and lives happily in a 220 × 90 px corner of your screen. It can even play your music when Spotify is closed. 🎤
+It's built around the lyrics: it gets them from [LRCLIB](https://lrclib.net), a free and open lyrics database, can translate or romanize them, keeps your listening stats, and lives happily in a 220 × 90 px corner of your screen. It can even play your music when Spotify is closed. 🎤
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Four TopNote windows playing one song: a tall lyrics window filling in word by word, an artwork view, a one-line strip and a see-through overlay" width="100%">
+</p>
 
 > Built with **Tauri v2 + Rust + React**. The installer is ~4 MB and it uses barely any RAM, because it runs on the system's own web view (WebView2 on Windows, WebKitGTK on Linux) rather than a bundled Chromium.
 
 ## ✨ Features
 
-### 🎶 Lyrics, from wherever they exist
-- **Three sources with automatic fallback:** LRCLIB (**word-by-word** when a song has it) → Spotify's own lyrics (optional) → Musixmatch → plain text. You choose the order.
-- **Karaoke-style word wipe** when the source has word timing.
+### 🎶 Lyrics
+
+<img src="docs/lyrics.webp" alt="TopNote with real songs: a wide window with lyrics and the queue, a small window in the song's colours, and a one-line strip" width="100%">
+
+- **Synced lyrics from LRCLIB**, no account or setup needed: **word by word** when a song has it, else line by line, else plain text.
+- **Karaoke-style word wipe** when a song has word timing.
 - **Click any line to jump there.** Scroll freely, and it snaps back to the current line after a few seconds.
 - **Translation and romanization** under every line: Japanese, Korean, Arabic, Russian and more, in 16 target languages. Results are cached, so each song is only translated once.
 - **Per-song timing fix.** If one song's lyrics run 300 ms early, nudge them once and TopNote remembers the fix for that song.
@@ -31,15 +38,29 @@ It's built around the lyrics: it pulls them from LRCLIB, Spotify or Musixmatch, 
 - **Instant lyrics.** Lyrics for your whole queue are fetched in the background, so they're ready before the song starts.
 
 ### 🪟 A window that behaves
+
+<img src="docs/use-blender.webp" alt="TopNote floating in the top-left corner of Blender, showing lyrics over a castle model" width="100%">
+
 - **Always on top, for real.** It re-asserts itself above fullscreen-borderless games and video players. Click the pin in the top-left corner to unpin it.
 - **Resize it to anything.** The layout adapts: a one-line *strip*, a *compact* square, a *wide* side-by-side view, or a *tall* lyrics wall.
 - **Lyrics overlay mode.** No artwork, no chrome, just the current and next line floating over your screen, with a background-opacity slider from glassy to invisible.
+
+  <img src="docs/use-overlay.webp" alt="Lyrics overlay mode: just the current and next line floating over a code editor, with no window around them" width="100%">
+
 - **Click-through mode.** Your mouse goes straight through TopNote to whatever is behind it. Perfect over a game.
 - **Snaps to screen edges**, remembers its size and position, and hides to the tray.
 - **Taskbar thumbnail buttons** *(Windows only)*. Previous, play/pause and next appear right in the taskbar preview, and the window title shows *Song · Artist*.
 - **Windows media flyout** *(Windows only)*. When TopNote's own player is playing, the media controls above Wi-Fi and Bluetooth show the song, artist and artwork under TopNote's name, and their buttons work.
 
 ### 🌙 Late Night screensaver *(Windows only)*
+
+| | |
+|---|---|
+| <img width="400" src="docs/saver-constellation.webp" alt="Constellation: the words of a line as stars joined by thin lines, under a clock"> | <img width="400" src="docs/saver-ring.webp" alt="Ring: the words on a large arc, with the current word glowing in the middle"> |
+| **Lyrics**, Constellation style | **Lyrics**, Ring style |
+| <img width="400" src="docs/saver-pulse.webp" alt="Pulse: a round cover ringed by music bars, with the current lyric below"> | <img width="400" src="docs/saver-album.webp" alt="Album: the cover, large, with a glow around the screen edges"> |
+| **Pulse** | **Album** |
+
 - **Turn on "Auto screensaver" in Settings → Screensaver or in the tray menu.** While Spotify plays and the PC sits idle (1 minute by default), TopNote covers the screen instead of Windows' own screen timeout, screensaver and lock.
 - **Lyrics view:** a clock and the lyrics in sync with the vocals, in one of four styles (Settings → Screensaver → Style). Constellation and Depth are laid out differently every time:
   - **Constellation:** each line builds up as stars joined one word at a time.
@@ -49,15 +70,18 @@ It's built around the lyrics: it pulls them from LRCLIB, Spotify or Musixmatch, 
 - **Album view:** the cover, large, with playback controls.
 - **Pulse view:** the cover as a round disk, ringed by music bars (or a flowing wave, your pick) that jump with whatever the PC is playing, a faint halo in the song's colour, and the current lyric line underneath once the controls fade.
 - **Switch views** with the Lyrics · Album · Pulse buttons at the bottom, or click anywhere.
-- **Edge glow:** a soft ambient light from the screen edges in the song's own colour (the cover's, or the one Spotify uses behind its lyrics when those are showing). It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
+- **Edge glow:** a soft ambient light from the screen edges in the song's own colour, taken from the cover. It pulses with the bass of whatever the PC is playing (system audio only, never the microphone).
 - **Space** plays/pauses, **← →** skip, **Esc** or any other key exits. If the screensaver opened by itself, exiting locks Windows, just like Windows' own screensaver with "On resume, display logon screen" (Settings → Screensaver → "Lock Windows on exit" can make that always or never). When the music stops, a screensaver that opened by itself closes after a minute and Windows' normal timeout and lock take over again; one you started yourself stays until you leave it.
 - **Choose which displays** show it; the others go black. `topnote.exe --screensaver` starts it from a shortcut.
 
 ### 🎨 Make it yours
+
+<img src="docs/use-song-colour.webp" alt="TopNote in the bottom-right corner of a code editor, its window in the pink and purple of the song's cover" width="100%">
+
 - **Themes:** Glass, Dark, Light, High contrast, plus two that change with every song:
   - **Song colour** paints the whole window in the album art's palette.
   - **Song cover** puts the full artwork behind your lyrics.
-- Accent colour from the artwork, Spotify's own lyric colours (on songs showing Spotify's lyrics), or a colour you pick.
+- Accent colour from the artwork, or a colour you pick.
 - Corner radius, lyrics font (Inter, Segoe, Serif, Mono, Rounded), font scale, opacity.
 - An optional thin progress line that stays visible when the controls are hidden.
 
@@ -126,16 +150,7 @@ A login adds the queue, likes, volume, music inside TopNote, and songs playing o
 
 With a Free account on a friend's app, volume and jumping ahead in the queue still don't work; Spotify limits those to Premium.
 
-### Optional: Spotify's own lyrics (`sp_dc`)
-TopNote uses LRCLIB first, which needs no setup. Spotify's lyrics can fill in songs LRCLIB doesn't have. To use them, TopNote needs your `sp_dc` cookie (and, on Windows, the login above, which tells it the song's Spotify ID):
-
-1. Log in at [open.spotify.com](https://open.spotify.com) in your browser.
-2. Open DevTools (**F12**) → **Application** (Chrome/Edge) or **Storage** (Firefox) → **Cookies** → `https://open.spotify.com`.
-3. Copy the value of **`sp_dc`** and paste it into **Settings → Account**.
-
-Skip this and most songs still have great lyrics. This uses an unofficial Spotify endpoint that Spotify's developer terms don't permit, so it's your call. To try Spotify first, change the order in **Settings → Lyrics**.
-
-> 🔒 **Where your secrets go:** the Spotify refresh token and `sp_dc` are stored in **Windows Credential Manager** (on Linux: your system keyring). They never appear in a settings file, the webview, or anywhere else.
+> 🔒 **Where your secrets go:** if you log in, the Spotify refresh token is stored in **Windows Credential Manager** (on Linux: your system keyring). It never appears in a settings file, the webview, or anywhere else.
 
 ## ⌨️ Shortcuts & gestures
 
@@ -160,7 +175,7 @@ You can rebind every global shortcut in **Settings → Behaviour**.
 Right-click → **Song timing** to nudge them; TopNote remembers that offset for the song. If every song is off, use **Settings → Lyrics → Offset for all songs** instead.
 
 **It found lyrics for the wrong song.**
-Turn on **Settings → Advanced → Manual lyrics search**, then right-click → **Search lyrics…**. You can also click the source badge in the corner to try the next source.
+Turn on **Settings → Advanced → Manual lyrics search**, then right-click → **Search lyrics…**.
 
 **Can I reorder my queue from TopNote?**
 No. Spotify's Web API can only *read* the queue and add to its end; it can't reorder or remove items. You *can* click a queued song to skip straight to it.
@@ -170,9 +185,6 @@ It needs Premium, and a login made with it turned on (Settings → Account shows
 
 **Where are the taskbar buttons?**
 They only appear when TopNote has a taskbar button, so turn off **Settings → Behaviour → Hide from taskbar**. (Windows only.)
-
-**Spotify lyrics stopped working.**
-Spotify sometimes rotates the secret its lyrics token depends on, and TopNote needs an update to follow. Until then it uses LRCLIB and Musixmatch. **Settings → Diagnostics** shows each source's health.
 
 **Is translation private?**
 Translation sends the song's lyric lines (and nothing else) to Google Translate. It's off by default.
@@ -206,7 +218,7 @@ src/                      React UI: renders state, sends commands
 src-tauri/src/            Rust core: all networking and secrets live here
   auth/                   Spotify PKCE login on a loopback port
   playback/               Web API poller, OS media session (SMTC / MPRIS), in-app player, Spotify launcher
-  lyrics/                 LRCLIB / Spotify / Musixmatch providers, resolver, SQLite cache
+  lyrics/                 LRCLIB client, resolver, SQLite cache
   translate.rs            translation + romanization (cached)
   stats.rs                local listening history
   taskbar.rs              thumbnail toolbar buttons (ITaskbarList3)
@@ -216,8 +228,8 @@ src-tauri/src/            Rust core: all networking and secrets live here
 ```
 
 - **Track changes are instant, with few API calls.** TopNote's in-app player reports every change itself, so Spotify's servers are only checked every 15 s as a safety net. When Spotify desktop plays, the OS media session (SMTC on Windows, MPRIS on Linux) triggers an immediate refresh. Otherwise TopNote polls every second, plus once right after a song should end. The next song's artwork and colours are downloaded ahead of time, and one queue read serves both the lyrics prefetch and the queue panel.
-- **Failing providers get a time-out.** If a lyrics source keeps failing, it's paused for a while (a circuit breaker) instead of slowing every song down.
-- **The webview never sees a token.** Every network call happens in Rust. The one exception is the hidden in-app player window, which needs a short-lived access token for Spotify's Web Playback SDK. The refresh token and `sp_dc` never leave the OS credential store.
+- **A failing source gets a time-out.** If LRCLIB keeps failing, it's paused for a minute (a circuit breaker) instead of slowing every song down.
+- **The webview never sees a token.** Every network call happens in Rust. The one exception is the hidden in-app player window, which needs a short-lived access token for Spotify's Web Playback SDK. The refresh token never leaves the OS credential store.
 
 </details>
 
@@ -227,9 +239,9 @@ Bug reports, feature ideas and PRs are welcome. TopNote ships for **Windows and 
 
 ## ⚖️ Disclaimer
 
-TopNote is an independent hobby project. It is **not affiliated with, endorsed by, or sponsored by Spotify AB or Musixmatch**. Spotify is a trademark of Spotify AB.
+TopNote is an independent hobby project. It is **not affiliated with, endorsed by, or sponsored by Spotify AB**. Spotify is a trademark of Spotify AB.
 
-The Spotify lyrics and Musixmatch endpoints TopNote uses are unofficial and may stop working at any time. Use them for personal use only, and respect the terms of the services you use. Lyrics belong to their respective rights holders. TopNote caches them on your PC for display only and never redistributes them.
+The optional translation uses an unofficial Google Translate address, which may stop working at any time. Respect the terms of the services you use. Lyrics belong to their respective rights holders. The album covers and lyrics in the screenshots belong to their owners too, are shown only to demonstrate the app, and aren't covered by this project's licence. TopNote caches them on your PC for display only and never redistributes them.
 
 ## 📄 License
 

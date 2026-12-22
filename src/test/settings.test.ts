@@ -22,7 +22,6 @@ const KEYS: Record<keyof Settings, true> = {
   onboarded: true,
   overlay: true,
   overlayBgOpacity: true,
-  providerOrder: true,
   radius: true,
   recordStats: true,
   saverAuto: true,

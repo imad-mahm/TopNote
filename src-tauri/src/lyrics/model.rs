@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,9 +12,6 @@ pub struct TrackMeta {
 }
 
 impl TrackMeta {
-    pub fn spotify_id(&self) -> Option<&str> {
-        (!self.id.starts_with("smtc:") && self.id.len() == 22).then_some(self.id.as_str())
-    }
     pub fn artist(&self) -> &str {
         self.artists.first().map(String::as_str).unwrap_or("")
     }
@@ -48,26 +44,16 @@ pub struct Line {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Colors {
-    pub background: String,
-    pub text: String,
-    pub highlight: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Lyrics {
     pub source: String,
     pub sync: SyncType,
     pub lines: Vec<Line>,
     pub instrumental: bool,
-    pub colors: Option<Colors>,
-    pub language: Option<String>,
 }
 
 impl Lyrics {
     pub fn new(source: &str, sync: SyncType, lines: Vec<Line>) -> Self {
-        Self { source: source.into(), sync, lines, instrumental: false, colors: None, language: None }
+        Self { source: source.into(), sync, lines, instrumental: false }
     }
     pub fn instrumental(source: &str) -> Self {
         Self { instrumental: true, ..Self::new(source, SyncType::None, vec![]) }
@@ -105,21 +91,16 @@ pub struct LyricsResult {
 #[derive(Debug)]
 pub struct ProviderError {
     pub msg: String,
-    /// trip the breaker immediately for this long
-    pub cooldown: Option<Duration>,
     /// not a failure: provider not configured / not applicable
     pub skip: bool,
 }
 
 impl ProviderError {
     pub fn new(m: impl Into<String>) -> Self {
-        Self { msg: m.into(), cooldown: None, skip: false }
-    }
-    pub fn cooldown(m: impl Into<String>, d: Duration) -> Self {
-        Self { msg: m.into(), cooldown: Some(d), skip: false }
+        Self { msg: m.into(), skip: false }
     }
     pub fn skip(m: impl Into<String>) -> Self {
-        Self { msg: m.into(), cooldown: None, skip: true }
+        Self { msg: m.into(), skip: true }
     }
 }
 

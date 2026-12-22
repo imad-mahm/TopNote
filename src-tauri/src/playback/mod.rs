@@ -577,7 +577,7 @@ async fn prefetch_queue(app: AppHandle, st: Arc<AppState>) {
         let st2 = st.clone();
         tasks.push(tauri::async_runtime::spawn(async move {
             let id = meta.id.clone();
-            let _ = crate::lyrics::resolver::resolve(st2.clone(), meta, false, None).await;
+            let _ = crate::lyrics::resolver::resolve(st2.clone(), meta, false).await;
             st2.lyrics.prefetched.lock().unwrap().insert(id);
             drop(permit);
         }));

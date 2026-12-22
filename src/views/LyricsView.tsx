@@ -6,9 +6,6 @@ import type { Line, Lyrics, Playback } from "../lib/ipc";
 import { control, loadLyrics, updateSettings, useApp } from "../store/app";
 import { Note } from "../components/Icons";
 
-const PROVIDERS = ["spotify", "musixmatch", "lrclib"];
-const LABEL: Record<string, string> = { spotify: "Spotify", musixmatch: "Musixmatch", lrclib: "LRCLIB" };
-
 /** Extra lines (romanization / translation) per lyric line, as chosen in settings. */
 type Sub = string[];
 function useSubs(trackId: string, l: Lyrics): (i: number) => Sub {
@@ -42,18 +39,14 @@ function SubLines({ sub }: { sub: Sub }) {
 function SourceBadge({ l }: { l: Lyrics }) {
   const loading = useApp((s) => s.translation?.loading ?? false);
   const picked = useApp((s) => s.lyrics.state === "ready" && s.lyrics.result.attempts.some((a) => a.outcome === "picked"));
-  const next = () => {
-    const i = PROVIDERS.indexOf(l.source);
-    loadLyrics(true, PROVIDERS[(i + 1) % PROVIDERS.length]);
-  };
   return (
-    <button className="source-badge" onClick={next} title="Try another lyrics source">
-      {LABEL[l.source] ?? l.source}
+    <span className="source-badge">
+      LRCLIB
       {picked && <span className="unsynced"> · picked</span>}
       {l.sync === "none" && <span className="unsynced"> · unsynced</span>}
       {l.sync === "word" && <span className="unsynced"> · word</span>}
       {loading && <span className="unsynced"> · translating…</span>}
-    </button>
+    </span>
   );
 }
 
@@ -77,6 +70,9 @@ export function LyricsView({ p, layout, overlay }: { p: Playback; layout: Layout
   const l = lyr.result.lyrics;
   if (!l) {
     if (overlay) return <Msg text={`${p.title} · ${p.artists[0] ?? ""}`} />;
+    const { attempts } = lyr.result;
+    if (attempts.length > 0 && attempts.every((a) => a.outcome !== "notFound"))
+      return <Msg text="Couldn't reach LRCLIB for lyrics" action={["Retry", () => loadLyrics(true)]} />;
     return (
       <Msg
         text="No lyrics found"

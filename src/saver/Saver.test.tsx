@@ -7,7 +7,7 @@ import { backend, defaultSettings, playback } from "../test/backend";
 import { at, lines } from "../test/lyrics";
 import type { Lyrics, Settings } from "../lib/ipc";
 
-const synced: Lyrics = { source: "spotify", sync: "line", lines, instrumental: false, colors: { background: "#336699", text: "#000", highlight: "#fff" }, language: "en" };
+const synced: Lyrics = { source: "lrclib", sync: "line", lines, instrumental: false };
 
 function setup(s: Partial<Settings> = {}, lyrics: Lyrics | null = synced, playing = true) {
   const be = backend();
@@ -85,9 +85,9 @@ describe("views", () => {
 });
 
 describe("colour", () => {
-  it("uses Spotify's colour for the song, lifted for black", () => {
+  it("is grey without artwork", () => {
     const { container } = setup();
-    expect((container.querySelector(".saver") as HTMLElement).style.getPropertyValue("--g1")).toContain("#336699");
+    expect((container.querySelector(".saver") as HTMLElement).style.getPropertyValue("--g1")).toBe("hsl(0 0% 62%)");
   });
 
   it("a fixed colour from Settings wins", () => {

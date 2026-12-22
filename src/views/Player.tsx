@@ -6,7 +6,7 @@ import { MiniProgress } from "../components/ProgressBar";
 import { QueuePanel } from "../components/QueuePanel";
 import { SearchPanel } from "../components/SearchPanel";
 import { TitleBar } from "../components/TitleBar";
-import { paletteFromImage, readable, type Palette } from "../lib/color";
+import { paletteFromImage, type Palette } from "../lib/color";
 import { useQueueDock, useSize } from "../lib/hooks";
 import { api, type Settings } from "../lib/ipc";
 import { layoutFor } from "../lib/layout";
@@ -40,11 +40,10 @@ export function usePalette(): Palette | null {
   return pal;
 }
 
-function accentFor(s: Settings, pal: Palette | null, spotifyBg: string | null): string {
+function accentFor(s: Settings, pal: Palette | null): string {
   if (s.theme === "contrast") return CONTRAST_ACCENT;
   let a: string;
   if (s.accentMode === "fixed") a = s.fixedAccent;
-  else if (s.accentMode === "spotify" && spotifyBg) a = readable(spotifyBg);
   else a = pal?.accent ?? FALLBACK_ACCENT;
   // pale accents vanish on the light theme; darken them there
   return s.theme === "light" ? `color-mix(in oklab, ${a} 55%, #000)` : a;
@@ -68,7 +67,6 @@ export function Player() {
   const toastMsg = useApp((s) => s.toast);
   const update = useApp((s) => s.update);
   const panel = useApp((s) => s.panel);
-  const lyr = useApp((s) => s.lyrics);
   const launch = useApp((s) => s.launch);
   const fullscreen = useApp((s) => s.fullscreen);
   const maximized = useApp((s) => s.maximized);
@@ -86,8 +84,7 @@ export function Player() {
     }
   }, [panel, dockMode, settings.dockQueue]);
   const pal = usePalette();
-  const spotifyBg = lyr.state === "ready" ? lyr.result.lyrics?.colors?.background ?? null : null;
-  const accent = accentFor(settings, pal, spotifyBg);
+  const accent = accentFor(settings, pal);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const volTimer = useRef<number>();
   const volValue = useRef<number | null>(null);

@@ -10,11 +10,10 @@ const WELCOME = -1;
 export function Onboarding() {
   const s = useApp((st) => st.settings)!;
   const auth = useApp((st) => st.auth);
-  const [step, setStep] = useState(auth?.loggedIn ? 2 : s.clientId ? 1 : WELCOME);
+  const [step, setStep] = useState(s.clientId ? 1 : WELCOME);
   const [clientId, setClientId] = useState(s.clientId);
   // first setup defaults to on; a returning user keeps what they chose
   const [inApp, setInApp] = useState(canPlayInApp && (s.clientId ? s.inAppPlayback : true));
-  const [spdc, setSpdc] = useState("");
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<unknown>, next?: number) => {
@@ -49,7 +48,7 @@ export function Onboarding() {
             <button className="pill" onClick={() => setStep(0)}>Log in to Spotify…</button>
           </>
         ) : (
-          <div className="ob-steps">{[0, 1, 2].map((i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
+          <div className="ob-steps">{[0, 1].map((i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
         )}
         {step === 0 && (
           <>
@@ -86,47 +85,10 @@ export function Onboarding() {
           <>
             <h2>Log in</h2>
             <p>Your browser will open to authorise TopNote.</p>
-            <button className="pill primary" disabled={busy} onClick={() => run(() => api.login(), 2)}>
+            <button className="pill primary" disabled={busy} onClick={() => run(async () => { await api.login(); await updateSettings({ onboarded: true }); })}>
               {busy ? "Waiting for browser…" : "Log in with Spotify"}
             </button>
             <button className="link" onClick={() => setStep(0)}>Change Client ID</button>
-          </>
-        )}
-        {step === 2 && (
-          <>
-            <h2>Spotify lyrics (optional)</h2>
-            {isAndroid ? (
-              <>
-                <p>
-                  Most songs have lyrics without this. To add Spotify's own, log in to Spotify's website once inside
-                  TopNote; it keeps the <code>sp_dc</code> cookie from that login.
-                </p>
-                <button
-                  className="pill primary"
-                  disabled={busy}
-                  onClick={() => run(async () => { if (await api.spDcLogin()) await updateSettings({ onboarded: true }); })}
-                >
-                  Log in to Spotify
-                </button>
-                <p>Or paste the cookie:</p>
-              </>
-            ) : (
-              <p>
-                Most songs have lyrics without this. To add Spotify's own, paste the <code>sp_dc</code> cookie from
-                open.spotify.com (DevTools → Application → Cookies).
-              </p>
-            )}
-            <input type="password" placeholder="sp_dc cookie" value={spdc} onChange={(e) => setSpdc(e.target.value.trim())} />
-            <div className="row">
-              <button className="pill" disabled={busy} onClick={() => run(() => updateSettings({ onboarded: true }))}>Skip</button>
-              <button
-                className="pill primary"
-                disabled={busy || spdc.length < 20}
-                onClick={() => run(async () => { await api.setSpDc(spdc); await updateSettings({ onboarded: true }); })}
-              >
-                Save & finish
-              </button>
-            </div>
           </>
         )}
       </div>

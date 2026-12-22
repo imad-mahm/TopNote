@@ -45,7 +45,7 @@ type Handler = (args: Record<string, unknown>) => unknown;
 export function backend(overrides: Record<string, Handler> = {}, opts: { window?: string } = {}) {
   const calls: Call[] = [];
   let settings: Settings = structuredClone(defaultSettings);
-  const auth: AuthStatus = { loggedIn: true, hasClientId: true, hasSpDc: true, redirectUri: "http://127.0.0.1", canStream: true };
+  const auth: AuthStatus = { loggedIn: true, hasClientId: true, redirectUri: "http://127.0.0.1", canStream: true };
   const base: Record<string, Handler> = {
     get_settings: () => settings,
     set_settings: ({ patch }) => {
